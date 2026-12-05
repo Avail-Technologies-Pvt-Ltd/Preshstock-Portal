@@ -2,6 +2,7 @@ import os
 from decouple import config
 from .settings import *  # noqa: F401, F403
 
+PLATFORM_PORT = config("PLATFORM_PORT", default="")
 PLATFORM_DOMAIN = config("PLATFORM_DOMAIN", default="freshstock.co.zw")
 TENANT_BASE_DOMAIN = config("TENANT_BASE_DOMAIN", default="freshstock.co.zw")
 

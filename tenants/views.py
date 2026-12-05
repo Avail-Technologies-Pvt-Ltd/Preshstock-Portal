@@ -18,9 +18,12 @@ _IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 def _port_suffix(request) -> str:
     host = request.get_host()
     if ":" in host:
-        return ":" + host.split(":", 1)[1]
-    port = getattr(settings, "PLATFORM_PORT", None)
-    return f":{port}" if port and str(port) not in ("80", "443") else ""
+        port = host.split(":", 1)[1]
+        return "" if port in ("80", "443") else f":{port}"
+    if getattr(settings, "DEBUG", False):
+        port = getattr(settings, "PLATFORM_PORT", None)
+        return f":{port}" if port and str(port) not in ("80", "443") else ""
+    return ""
 
 
 def _resolve_workspace_domain(request, comp: Company) -> str:
