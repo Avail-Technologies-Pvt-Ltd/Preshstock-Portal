@@ -1,0 +1,62 @@
+import uuid
+from django.db import models
+from companies.models import Branch, Terminal
+
+
+class DailySalesSummary(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="daily_summaries")
+    terminal = models.ForeignKey(Terminal, on_delete=models.CASCADE, related_name="daily_summaries")
+    business_date = models.DateField()
+    transaction_count = models.IntegerField(default=0)
+    void_count = models.IntegerField(default=0)
+    gross_sales_cents = models.BigIntegerField(default=0)
+    discount_cents = models.BigIntegerField(default=0)
+    tax_cents = models.BigIntegerField(default=0)
+    net_sales_cents = models.BigIntegerField(default=0)
+    fifo_cogs_cents = models.BigIntegerField(default=0)
+    gross_profit_cents = models.BigIntegerField(default=0)
+    payment_breakdown = models.JSONField(default=dict)
+    category_breakdown = models.JSONField(default=list)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("branch", "terminal", "business_date")]
+        ordering = ["-business_date", "branch__code"]
+
+
+class ShiftSummary(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="shift_summaries")
+    terminal = models.ForeignKey(Terminal, on_delete=models.CASCADE, related_name="shift_summaries")
+    shift_id = models.CharField(max_length=64)
+    cashier_name = models.CharField(max_length=150)
+    opening_float_cents = models.BigIntegerField(default=0)
+    expected_cash_cents = models.BigIntegerField(default=0)
+    counted_cash_cents = models.BigIntegerField(default=0)
+    opened_at = models.DateTimeField()
+    closed_at = models.DateTimeField(null=True, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("branch", "terminal", "shift_id")]
+        ordering = ["-opened_at"]
+
+
+class BranchStockValuation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="stock_valuations")
+    product_id = models.CharField(max_length=64)
+    product_name = models.CharField(max_length=200)
+    product_description = models.TextField(blank=True, default="")
+    base_uom = models.CharField(max_length=16, default="KG")
+    qty_on_hand_milli = models.BigIntegerField(default=0)
+    stock_cost_value = models.BigIntegerField(default=0)
+    stock_retail_value = models.BigIntegerField(default=0)
+    active_batch_count = models.IntegerField(default=0)
+    as_of_timestamp = models.DateTimeField()
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("branch", "product_id")]
+        ordering = ["branch__code", "product_name"]

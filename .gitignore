@@ -1,0 +1,14 @@
+.env
+.env.prod
+*.pem
+*.pub
+*.sqlite3
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+staticfiles/
+media/
+logs/
+tmp/
+data/

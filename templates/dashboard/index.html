@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Dashboard — FreshStock Portal{% endblock %}
+{% block content %}
+<header class="bg-slate-900 text-white border-b border-slate-800">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight">FreshStock Portal</h1>
+        <p class="text-xs text-slate-400">
+          {% if company %}{{ company.name }} ({{ request.user.role }}){% else %}No Company Assigned{% endif %}
+        </p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <a href="{{ workspaces_url }}"
+        class="rounded-lg border border-slate-700 hover:bg-slate-800 px-3 py-2 text-sm text-slate-200 transition">
+        Workspaces
+      </a>
+      <select id="branchFilter" class="rounded-lg bg-slate-800 border border-slate-700 text-sm px-3 py-2 text-white">
+        <option value="">All Branches</option>
+      </select>
+      <button id="refreshBtn" type="button"
+        class="rounded-lg bg-blue-600 hover:bg-blue-700 px-3.5 py-2 text-sm font-semibold transition">
+        Refresh
+      </button>
+      <form method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit"
+          class="rounded-lg border border-slate-600 hover:bg-slate-800 px-3.5 py-2 text-sm font-medium transition">
+          Sign Out
+        </button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+  <!-- KPI Cards -->
+  <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+      <p class="text-xs font-medium text-slate-500 uppercase">Synced Net Sales</p>
+      <p id="kpiNetSales" class="text-2xl font-bold text-slate-900 mt-1">$0.00</p>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+      <p class="text-xs font-medium text-slate-500 uppercase">FIFO Gross Profit</p>
+      <p id="kpiProfit" class="text-2xl font-bold text-emerald-700 mt-1">$0.00</p>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+      <p class="text-xs font-medium text-slate-500 uppercase">Stock Value (FIFO Cost)</p>
+      <p id="kpiStockCost" class="text-2xl font-bold text-slate-900 mt-1">$0.00</p>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+      <p class="text-xs font-medium text-slate-500 uppercase">Stock Retail Potential</p>
+      <p id="kpiStockRetail" class="text-2xl font-bold text-rose-700 mt-1">$0.00</p>
+    </div>
+  </section>
+
+  <!-- Navigation Tabs -->
+  <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+    <button data-tab="summaries" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-rose-700 text-white">
+      Branch Summaries &amp; Stock
+    </button>
+    <button data-tab="catalog" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700">
+      Catalog &amp; Prices (Sync to Tablets)
+    </button>
+    <button data-tab="branches" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700">
+      Branches &amp; Tablet Pairing
+    </button>
+  </div>
+
+  <!-- Tab 1: Summaries & Stock -->
+  <section id="tab-summaries" class="tab-panel space-y-6">
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="font-bold text-slate-800">Synced Daily Branch Summaries</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Date</th>
+              <th class="px-4 py-3">Branch</th>
+              <th class="px-4 py-3">Txns</th>
+              <th class="px-4 py-3">Net Sales</th>
+              <th class="px-4 py-3">FIFO COGS</th>
+              <th class="px-4 py-3">Gross Profit</th>
+              <th class="px-4 py-3">Payments</th>
+            </tr>
+          </thead>
+          <tbody id="summariesBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100">
+        <h2 class="font-bold text-slate-800">Branch Stock Levels &amp; FIFO Values</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Branch</th>
+              <th class="px-4 py-3">Product</th>
+              <th class="px-4 py-3">Description</th>
+              <th class="px-4 py-3">On Hand</th>
+              <th class="px-4 py-3">Batches</th>
+              <th class="px-4 py-3">FIFO Cost Value</th>
+              <th class="px-4 py-3">Retail Value</th>
+            </tr>
+          </thead>
+          <tbody id="stockBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 2: Catalog & Prices -->
+  <section id="tab-catalog" class="tab-panel hidden space-y-4">
+    <div class="flex justify-between items-center">
+      <p class="text-sm text-slate-600">Products updated here sync down to branch tablets on their next sync interval.</p>
+      <button id="addProductBtn" type="button"
+        class="rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
+        + Add Product
+      </button>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+          <tr>
+            <th class="px-4 py-3">SKU</th>
+            <th class="px-4 py-3">Name</th>
+            <th class="px-4 py-3">Description</th>
+            <th class="px-4 py-3">Default UoM</th>
+            <th class="px-4 py-3">Sell Price</th>
+            <th class="px-4 py-3">Action</th>
+          </tr>
+        </thead>
+        <tbody id="productsBody" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Tab 3: Branches & Tablet Pairing -->
+  <section id="tab-branches" class="tab-panel hidden space-y-4">
+    <div class="flex flex-wrap gap-3 justify-end">
+      <button id="addBranchBtn" type="button"
+        class="rounded-lg bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 text-sm font-semibold">
+        + Add Branch
+      </button>
+      <button id="pairTabletBtn" type="button"
+        class="rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
+        Generate Tablet Pairing Code
+      </button>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+          <tr>
+            <th class="px-4 py-3">Branch</th>
+            <th class="px-4 py-3">Terminal</th>
+            <th class="px-4 py-3">Device Name</th>
+            <th class="px-4 py-3">Last Synced</th>
+          </tr>
+        </thead>
+        <tbody id="terminalsBody" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.FRESHSTOCK_CSRF = "{{ csrf_token }}";
+  window.FRESHSTOCK_USER_BRANCH = "{{ user_branch_id|default:'' }}";
+</script>
+<script src="{% static 'js/portal.js' %}"></script>
+{% endblock %}

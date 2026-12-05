@@ -1,0 +1,147 @@
+import json
+from django.contrib.auth.models import User
+from django_tenants.test.cases import FastTenantTestCase
+from django_tenants.test.client import TenantClient
+from django_tenants.utils import schema_context
+from catalog.models import Category, Product
+from companies.models import Branch, PairingCode, Terminal, hash_token
+from sync_gateway.models import BranchStockValuation, DailySalesSummary
+from tenants.models import Company, Domain, TenantMembership
+
+
+class FreshStockTenantTests(FastTenantTestCase):
+    @classmethod
+    def setup_tenant(cls, tenant):
+        tenant.name = "Prime Cuts"
+        tenant.currency_code = "USD"
+        return tenant
+
+    def setUp(self):
+        super().setUp()
+        self.owner = User.objects.create_user(username="owner@prime.com", email="owner@prime.com", password="pw")
+        TenantMembership.objects.create(user=self.owner, company=self.tenant, role="OWNER")
+
+        with schema_context(self.tenant.schema_name):
+            self.br1 = Branch.objects.create(code="BR01", name="Central")
+            self.br2 = Branch.objects.create(code="BR02", name="Westgate")
+            self.term1 = Terminal.objects.create(
+                branch=self.br1,
+                code="T01",
+                device_name="Counter 1",
+                api_token_hash=hash_token("token-a1"),
+            )
+
+    def test_pairing_sync_and_idempotency_within_tenant_schema(self):
+        client = TenantClient(self.tenant)
+        with schema_context(self.tenant.schema_name):
+            pairing = PairingCode.generate_for_branch(self.br2, terminal_code="T02", device_name="Scale Tablet")
+
+        pair_res = client.post(
+            "/api/v1/sync/pair",
+            data=json.dumps({"pairingCode": pairing.code}),
+            content_type="application/json",
+        )
+        self.assertEqual(pair_res.status_code, 200)
+        device_token = pair_res.json()["deviceToken"]
+
+        payload = {
+            "summaries": [
+                {
+                    "businessDate": "2026-12-04",
+                    "transactionCount": 12,
+                    "voidCount": 0,
+                    "grossSalesCents": 80000,
+                    "discountCents": 0,
+                    "taxCents": 0,
+                    "netSalesCents": 80000,
+                    "fifoCogsCents": 52000,
+                    "grossProfitCents": 28000,
+                    "paymentBreakdown": {"CASH": 80000},
+                }
+            ]
+        }
+        res1 = client.post(
+            "/api/v1/sync/summaries",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=device_token,
+        )
+        self.assertEqual(res1.status_code, 200)
+
+        payload["summaries"][0]["netSalesCents"] = 85000
+        res2 = client.post(
+            "/api/v1/sync/summaries",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=device_token,
+        )
+        self.assertEqual(res2.status_code, 200)
+
+        with schema_context(self.tenant.schema_name):
+            self.assertEqual(DailySalesSummary.objects.filter(branch=self.br2).count(), 1)
+            self.assertEqual(DailySalesSummary.objects.get(branch=self.br2).net_sales_cents, 85000)
+
+            val_res = client.post(
+                "/api/v1/sync/stock-valuations",
+                data=json.dumps(
+                    {
+                        "asOfTimestamp": 1764864000000,
+                        "valuations": [
+                            {
+                                "productId": "prod-1",
+                                "productName": "Beef Chuck",
+                                "productDescription": "Boneless stewing beef",
+                                "baseUom": "KG",
+                                "qtyOnHandMilli": 15000,
+                                "stockCostValueCents": 9000,
+                                "stockRetailValueCents": 14250,
+                                "activeBatchCount": 1,
+                            }
+                        ],
+                    }
+                ),
+                content_type="application/json",
+                HTTP_X_DEVICE_TOKEN=device_token,
+            )
+            self.assertEqual(val_res.status_code, 200)
+            self.assertEqual(BranchStockValuation.objects.get(branch=self.br2).stock_cost_value, 9000)
+
+    def test_postgres_schema_isolation_and_dashboard_overview(self):
+        # Create a second independent tenant schema from the public schema
+        with schema_context("public"):
+            tenant_b = Company.objects.create(schema_name="savannah_test", name="Savannah Test")
+            Domain.objects.create(domain="savannah_test.test.com", tenant=tenant_b, is_primary=True)
+
+        with schema_context(self.tenant.schema_name):
+            cat = Category.objects.create(name="Beef")
+            Product.objects.create(
+                category=cat,
+                sku="TBONE",
+                name="T-Bone",
+                description="Aged cut",
+                base_uom="KG",
+                sell_price_cents=1200,
+            )
+            DailySalesSummary.objects.create(
+                branch=self.br1,
+                terminal=self.term1,
+                business_date="2026-12-04",
+                net_sales_cents=50000,
+                fifo_cogs_cents=30000,
+                gross_profit_cents=20000,
+            )
+
+        with schema_context("savannah_test"):
+            # Separate Postgres schema has zero products and zero summaries from tenant A
+            self.assertEqual(Product.objects.count(), 0)
+            self.assertEqual(DailySalesSummary.objects.count(), 0)
+
+        client = TenantClient(self.tenant)
+        self.assertTrue(client.login(username="owner@prime.com", password="pw"))
+        ov = client.get("/api/portal/overview/").json()
+        self.assertEqual(ov["company"]["schemaName"], self.tenant.schema_name)
+        self.assertEqual(ov["kpis"]["netSalesCents"], 50000)
+        self.assertEqual(len(ov["products"]), 1)
+
+        with schema_context("public"):
+            tenant_b.delete(force_drop=True)

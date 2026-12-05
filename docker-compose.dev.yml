@@ -1,0 +1,50 @@
+name: freshstock-online-portal
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: freshstock-online-portal-dev-db
+    environment:
+      POSTGRES_DB: freshstock_portal_dev
+      POSTGRES_USER: freshstock_user
+      POSTGRES_PASSWORD: freshstock_dev_pass
+    ports:
+      - "5436:5432"
+    volumes:
+      - dev_freshstock_pg_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U freshstock_user -d freshstock_portal_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: freshstock-online-portal-dev-web
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${PORT:-8072}:8000"
+    environment:
+      DJANGO_SETTINGS_MODULE: freshstock_hub.settings_dev_docker
+      DEBUG: "True"
+      SECRET_KEY: dev-secret-key-freshstock-12345
+      DB_NAME: freshstock_portal_dev
+      DB_USER: freshstock_user
+      DB_PASSWORD: freshstock_dev_pass
+      DB_HOST: db
+      DB_PORT: "5432"
+    volumes:
+      - .:/app
+      - /app/__pycache__
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    command: python manage.py runserver 0.0.0.0:8000
+
+volumes:
+  dev_freshstock_pg_data:

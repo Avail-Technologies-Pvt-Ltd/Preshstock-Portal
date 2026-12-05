@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+venv
+__pycache__
+*.pyc
+.env
+.env.prod
+*.pem
+*.pub
+db.sqlite3
+staticfiles
+media
+logs
+tmp
+data
