@@ -172,11 +172,16 @@ jobs:
             export DOCKER_REGISTRY="$DOCKER_USER"
             export TAG="latest"
 
-            if [ -n "$DOCKER_USER" ] && [ -n "$DOCKER_PASS" ]; then
-              echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+            DOCKER_CMD="docker"
+            if ! docker info >/dev/null 2>&1; then
+              DOCKER_CMD="sudo -E docker"
             fi
 
-            DOCKER_REGISTRY="$DOCKER_USER" docker compose --env-file .env.prod pull web
-            docker compose --env-file .env.prod up -d --remove-orphans
-            docker image prune -f
-            docker compose --env-file .env.prod ps
+            if [ -n "$DOCKER_USER" ] && [ -n "$DOCKER_PASS" ]; then
+              echo "$DOCKER_PASS" | $DOCKER_CMD login -u "$DOCKER_USER" --password-stdin
+            fi
+
+            DOCKER_REGISTRY="$DOCKER_USER" $DOCKER_CMD compose --env-file .env.prod pull web
+            $DOCKER_CMD compose --env-file .env.prod up -d --remove-orphans
+            $DOCKER_CMD image prune -f
+            $DOCKER_CMD compose --env-file .env.prod ps

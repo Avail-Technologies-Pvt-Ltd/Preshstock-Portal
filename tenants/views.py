@@ -12,12 +12,27 @@ from django_tenants.utils import schema_context
 from .models import Company, Domain, TenantMembership
 
 
+_IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+
+
 def _port_suffix(request) -> str:
     host = request.get_host()
     if ":" in host:
         return ":" + host.split(":", 1)[1]
     port = getattr(settings, "PLATFORM_PORT", None)
     return f":{port}" if port and str(port) not in ("80", "443") else ""
+
+
+def _resolve_workspace_domain(request, comp: Company) -> str:
+    host_only = request.get_host().split(":", 1)[0].lower()
+    if _IPV4_RE.fullmatch(host_only):
+        return f"{comp.schema_name}.{host_only}.nip.io"
+    if host_only.endswith(".nip.io"):
+        ip_match = re.search(r"(\d{1,3}(?:\.\d{1,3}){3})\.nip\.io$", host_only)
+        if ip_match:
+            return f"{comp.schema_name}.{ip_match.group(1)}.nip.io"
+    primary = Domain.objects.filter(tenant=comp, is_primary=True).first() or Domain.objects.filter(tenant=comp).first()
+    return primary.domain if primary else f"{comp.schema_name}.localhost"
 
 
 def generate_tenant_sso_token(user: User, tenant_schema: str) -> str:
@@ -65,8 +80,7 @@ def workspaces_list(request):
 
     items = []
     for comp in companies:
-        primary = Domain.objects.filter(tenant=comp, is_primary=True).first() or Domain.objects.filter(tenant=comp).first()
-        items.append({"company": comp, "domain": primary.domain if primary else f"{comp.schema_name}.localhost"})
+        items.append({"company": comp, "domain": _resolve_workspace_domain(request, comp)})
 
     return render(
         request,
@@ -86,12 +100,9 @@ def select_workspace(request, schema_name: str):
         if not allowed:
             return redirect("workspaces_list")
 
-    primary = Domain.objects.filter(tenant=company, is_primary=True).first() or Domain.objects.filter(tenant=company).first()
-    if not primary:
-        return redirect("workspaces_list")
-
+    target_domain = _resolve_workspace_domain(request, company)
     token = generate_tenant_sso_token(request.user, company.schema_name)
-    target_url = f"{request.scheme}://{primary.domain}{_port_suffix(request)}/sso/auth/?token={token}"
+    target_url = f"{request.scheme}://{target_domain}{_port_suffix(request)}/sso/auth/?token={token}"
     return redirect(target_url)
 
 

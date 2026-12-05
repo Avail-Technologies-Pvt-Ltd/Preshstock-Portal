@@ -31,7 +31,8 @@ else
 fi
 
 if [ "$PKG_MGR" = "apt" ]; then
-    apt-get update && apt-get upgrade -y
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update && apt-get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y
     apt-get install -y curl git ufw ca-certificates gnupg lsb-release
     if ! command -v docker &> /dev/null; then
         curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
@@ -64,10 +65,16 @@ chown -R "$TARGET_USER:$TARGET_USER" "$APP_DIR"
 if [ ! -f "$APP_DIR/.env.prod" ]; then
     RANDOM_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(50))" 2>/dev/null || openssl rand -base64 40)
     RANDOM_DB_PASS=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))" 2>/dev/null || openssl rand -base64 20)
+    PUBLIC_IP=$(curl -fsSL --max-time 3 https://checkip.amazonaws.com 2>/dev/null | tr -d '[:space:]' || true)
+    CSRF_EXTRA=""
+    if [ -n "$PUBLIC_IP" ]; then
+        CSRF_EXTRA=",http://$PUBLIC_IP,https://$PUBLIC_IP"
+    fi
     cat << EOF > "$APP_DIR/.env.prod"
 SECRET_KEY=$RANDOM_SECRET
 DEBUG=False
 ALLOWED_HOSTS=*
+CSRF_TRUSTED_ORIGINS=https://freshstock.co.zw,https://*.freshstock.co.zw,http://freshstock.co.zw,http://*.freshstock.co.zw,http://*.nip.io,https://*.nip.io$CSRF_EXTRA
 HOST_PORT=80
 DB_NAME=freshstock_portal_prod
 DB_USER=freshstock_prod_user

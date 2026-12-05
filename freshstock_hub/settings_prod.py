@@ -17,7 +17,10 @@ ALLOWED_HOSTS = [
 
 csrf_raw = os.environ.get(
     "CSRF_TRUSTED_ORIGINS",
-    config("CSRF_TRUSTED_ORIGINS", default="https://freshstock.co.zw,https://*.freshstock.co.zw"),
+    config(
+        "CSRF_TRUSTED_ORIGINS",
+        default="https://freshstock.co.zw,https://*.freshstock.co.zw,http://freshstock.co.zw,http://*.freshstock.co.zw,http://*.nip.io,https://*.nip.io",
+    ),
 )
 if csrf_raw:
     CSRF_TRUSTED_ORIGINS = [o.strip() for o in csrf_raw.split(",") if o.strip()]

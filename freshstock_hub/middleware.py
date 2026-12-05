@@ -1,3 +1,4 @@
+import re
 from django.conf import settings
 from django.core.exceptions import DisallowedHost
 from django.db import connection
@@ -7,11 +8,14 @@ from django.urls import set_urlconf
 from django_tenants.middleware.main import TenantMainMiddleware
 from django_tenants.utils import get_tenant_domain_model, get_tenant_model
 
+_IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+_NIP_TENANT_RE = re.compile(r"^([a-z0-9_-]+)\.(\d{1,3}(?:\.\d{1,3}){3})\.nip\.io$")
+
 
 class FreshStockTenantMiddleware(TenantMainMiddleware):
     """
-    Resolves tenants via subdomain (e.g. primecuts.localhost or primecuts.freshstock.co.zw)
-    and reserves the root host (localhost / 127.0.0.1) for the public workspace portal.
+    Resolves tenants via subdomain (e.g. primecuts.localhost, primecuts.freshstock.co.zw,
+    or primecuts.<ip>.nip.io) and reserves the root host / bare IP for the public workspace portal.
     """
 
     def process_request(self, request):
@@ -34,7 +38,8 @@ class FreshStockTenantMiddleware(TenantMainMiddleware):
             base_domain,
             f"www.{base_domain}",
         }
-        if hostname in public_hosts:
+        is_nip_public = bool(re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}\.nip\.io", hostname))
+        if hostname in public_hosts or bool(_IPV4_RE.fullmatch(hostname)) or is_nip_public:
             try:
                 public_tenant = self.get_tenant(domain_model, hostname)
             except domain_model.DoesNotExist:
@@ -50,6 +55,17 @@ class FreshStockTenantMiddleware(TenantMainMiddleware):
                 if hasattr(settings, "PUBLIC_SCHEMA_URLCONF"):
                     request.urlconf = settings.PUBLIC_SCHEMA_URLCONF
                     set_urlconf(request.urlconf)
+                return None
+
+        nip_match = _NIP_TENANT_RE.fullmatch(hostname)
+        if nip_match:
+            schema_candidate = nip_match.group(1)
+            tenant = tenant_model.objects.filter(schema_name=schema_candidate, is_active=True).exclude(schema_name="public").first()
+            if tenant:
+                tenant.domain_url = hostname
+                request.tenant = tenant
+                connection.set_tenant(request.tenant)
+                self.setup_url_routing(request)
                 return None
 
         try:
