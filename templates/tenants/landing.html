@@ -48,24 +48,26 @@
       </button>
     </div>
 
-    <!-- Mobile Hamburger Dropdown Menu (with Workspaces option) -->
-    <div id="mobileNavDrawer" class="hidden md:hidden border-t border-slate-300/80 bg-slate-100/95 backdrop-blur-md px-4 py-4 space-y-3 shadow-lg">
-      <div class="grid grid-cols-2 gap-1.5">
-        <a href="#features" class="mobile-nav-link rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-white transition">Features</a>
-        <a href="#workflow" class="mobile-nav-link rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-white transition">How It Works</a>
-        <a href="#pricing" class="mobile-nav-link rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-white transition">Pricing</a>
-        <a href="#downloads" class="mobile-nav-link rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-white transition">APK &amp; Versions</a>
-      </div>
+    <!-- Mobile Hamburger Dropdown Menu (single-column options + compact actions) -->
+    <div id="mobileNavDrawer" class="hidden md:hidden border-t border-slate-300/80 bg-slate-100/95 backdrop-blur-md px-4 py-3.5 space-y-3 shadow-lg">
+      <nav class="flex flex-col gap-1">
+        <a href="#features" class="mobile-nav-link block rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-white transition">Features</a>
+        <a href="#workflow" class="mobile-nav-link block rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-white transition">How It Works</a>
+        <a href="#pricing" class="mobile-nav-link block rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-white transition">Pricing</a>
+        <a href="#downloads" class="mobile-nav-link block rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-white transition">Android APK &amp; Versions</a>
+        <a href="{% url 'workspaces_list' %}" class="mobile-nav-link block rounded-xl px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-white transition">Workspaces</a>
+      </nav>
       <div class="pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-2">
         <a href="{% url 'download_apk' %}"
           class="inline-flex items-center justify-center min-h-[38px] rounded-xl border border-slate-300 bg-white text-slate-900 px-3.5 py-1.5 text-xs font-semibold shadow-sm hover:bg-slate-50 transition">
           Download APK &darr;
         </a>
+        {% if request.user.is_authenticated %}
         <a href="{% url 'workspaces_list' %}"
-          class="inline-flex items-center justify-center min-h-[38px] rounded-xl border border-slate-300 bg-white text-slate-900 px-3.5 py-1.5 text-xs font-semibold shadow-sm hover:bg-slate-50 transition">
-          Workspaces
+          class="inline-flex items-center justify-center min-h-[38px] rounded-xl bg-rose-700 hover:bg-rose-800 text-white px-4 py-1.5 text-xs font-semibold shadow-sm transition">
+          Workspaces &rarr;
         </a>
-        {% if not request.user.is_authenticated %}
+        {% else %}
         <a href="{% url 'public_login' %}"
           class="inline-flex items-center justify-center min-h-[38px] rounded-xl bg-rose-700 hover:bg-rose-800 text-white px-4 py-1.5 text-xs font-semibold shadow-sm transition">
           Sign In &rarr;
