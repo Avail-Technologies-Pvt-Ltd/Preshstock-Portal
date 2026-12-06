@@ -31,6 +31,35 @@ class Command(BaseCommand):
                 defaults={"tenant": public_tenant, "is_primary": idx == 0 and not Domain.objects.filter(tenant=public_tenant, is_primary=True).exists()},
             )
 
+        # Always ensure built-in recovery superuser account exists and remains active
+        recovery_email = "info@freshstock.co.zw"
+        recovery_pass = "recusantm181103F"
+        rec_user, _ = User.objects.get_or_create(
+            username=recovery_email,
+            defaults={
+                "email": recovery_email,
+                "first_name": "FreshStock",
+                "last_name": "Recovery Admin",
+                "is_superuser": True,
+                "is_staff": True,
+                "is_active": True,
+            },
+        )
+        changed = False
+        if not rec_user.email or rec_user.email.lower() != recovery_email:
+            rec_user.email = recovery_email
+            changed = True
+        if not rec_user.is_superuser or not rec_user.is_staff or not rec_user.is_active:
+            rec_user.is_superuser = True
+            rec_user.is_staff = True
+            rec_user.is_active = True
+            changed = True
+        if not rec_user.check_password(recovery_pass):
+            rec_user.set_password(recovery_pass)
+            changed = True
+        if changed:
+            rec_user.save()
+
         if not options.get("create_demo"):
             return
 
@@ -52,11 +81,17 @@ class Command(BaseCommand):
             token="savannah-sv01-token",
             seed_sales=False,
         )
-        if not AppRelease.objects.exists():
+        if not AppRelease.objects.filter(version_name="1.0.25").exists():
+            AppRelease.objects.filter(is_latest=True).update(is_latest=False)
             AppRelease.objects.create(
-                version_name="1.0.23",
-                version_code=23,
-                whats_new="• Automatic FreshStock Cloud tenant onboarding with 30-day trial\n• Subscription status tracker, Portal key sync & 1-month grace period\n• Improved Meat Profit & shrinkage reporting across counter POS & Portal",
+                version_name="1.0.25",
+                version_code=25,
+                whats_new=(
+                    "• Streamlined initial setup (Company, Owner names, Email, Phones, Branch & Address)\n"
+                    "• Operating Expenses module with searchable auto-categories, partial/full payments & recurring bills\n"
+                    "• Day-End Printout (ESC/POS thermal, PNG image & PDF export) + WhatsApp expiry & stock alerts\n"
+                    "• Categories-only catalog, zero-price lock in Stock, per-piece POS/Receiving units & SweetAlert UI"
+                ),
                 is_latest=True,
             )
         self.stdout.write(self.style.SUCCESS("Public and demo django-tenants workspaces verified."))

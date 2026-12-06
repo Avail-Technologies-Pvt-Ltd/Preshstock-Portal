@@ -1,4 +1,4 @@
-# FreshStock — Architecture, Sync Contract & Thermal Printing Guide
+# FreshStock - Architecture, Sync Contract & Thermal Printing Guide
 
 ## 1. System Overview
 

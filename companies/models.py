@@ -14,7 +14,7 @@ class Branch(models.Model):
     code = models.CharField(max_length=16, unique=True)
     name = models.CharField(max_length=200)
     address = models.CharField(max_length=255, blank=True, default="")
-    phone = models.CharField(max_length=40, blank=True, default="")
+    phone = models.CharField(max_length=80, blank=True, default="")
     is_active = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -74,6 +74,7 @@ class TabletStaff(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     branch = models.ForeignKey(Branch, on_delete=models.SET_NULL, null=True, blank=True)
+    username = models.CharField(max_length=80, blank=True, default="")
     full_name = models.CharField(max_length=150)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default="CASHIER")
     pin_hash = models.CharField(max_length=128, default="1234")

@@ -107,12 +107,21 @@ def register_pos_api(request):
         return JsonResponse({"error": "Invalid JSON body"}, status=400)
 
     company_name = str(payload.get("companyName", "")).strip()
-    owner_name = str(payload.get("ownerName", "")).strip()
+    owner_first_name = str(payload.get("ownerFirstName", "")).strip()
+    owner_last_name = str(payload.get("ownerLastName", "")).strip()
+    owner_name = str(payload.get("ownerName", "")).strip() or f"{owner_first_name} {owner_last_name}".strip()
+    if not owner_first_name and owner_name:
+        parts = owner_name.split(None, 1)
+        owner_first_name = parts[0]
+        if not owner_last_name and len(parts) > 1:
+            owner_last_name = parts[1]
     email = str(payload.get("email", "")).strip().lower()
     username = str(payload.get("username", "")).strip().lower() or email
     password = str(payload.get("password", ""))
     branch_code = re.sub(r"[^A-Z0-9_-]", "", str(payload.get("branchCode", "BR01")).strip().upper()) or "BR01"
     branch_name = str(payload.get("branchName", "Main Branch")).strip() or "Main Branch"
+    branch_address = str(payload.get("branchAddress", "")).strip()[:255]
+    receipt_footer = str(payload.get("receiptFooter", "")).strip()[:255] or "Thank you for your business!"
     currency = str(payload.get("currencyCode", "USD")).strip().upper() or "USD"
     phone = str(payload.get("phone", "")).strip()
     tax_number = str(payload.get("taxNumber", "")).strip()
@@ -123,6 +132,13 @@ def register_pos_api(request):
         return JsonResponse({"error": "companyName, ownerName, and email are required"}, status=400)
     if len(password) < 4:
         return JsonResponse({"error": "password must be at least 4 characters"}, status=400)
+
+    existing_user = User.objects.filter(email__iexact=email).first() or User.objects.filter(username__iexact=email).first()
+    if existing_user and not existing_user.is_superuser and not existing_user.check_password(password):
+        return JsonResponse(
+            {"error": "An account with this email already exists on the Portal. Use your Portal password or a different email."},
+            status=409,
+        )
 
     raw_slug = str(payload.get("schemaName") or company_name)
     slug = _unique_schema_slug(raw_slug)
@@ -135,31 +151,44 @@ def register_pos_api(request):
             currency_code=currency[:10],
             tax_number=tax_number[:64],
             phone=phone[:64],
+            receipt_footer=receipt_footer,
             subscription_ends_at=trial_end,
             grace_period_days=30,
         )
         base_domain = getattr(settings, "TENANT_BASE_DOMAIN", "localhost")
+        req_host_only = request.get_host().split(":", 1)[0].lower()
+        if req_host_only.startswith("www."):
+            req_host_only = req_host_only[4:]
+        if base_domain == "localhost" and req_host_only and req_host_only != "localhost" and not _IPV4_RE.fullmatch(req_host_only):
+            base_domain = req_host_only
         host_slug = slug.replace("_", "-")
         primary_domain = f"{host_slug}.{base_domain}"
         Domain.objects.create(domain=primary_domain, tenant=company, is_primary=True)
         if base_domain != "localhost":
             Domain.objects.get_or_create(domain=f"{host_slug}.localhost", tenant=company, is_primary=False)
 
-        user = User.objects.filter(email__iexact=email).first() or User.objects.filter(username__iexact=email).first()
+        user = existing_user
         if not user:
             user = User.objects.create_user(
                 username=email,
                 email=email,
                 password=password,
-                first_name=owner_name,
+                first_name=owner_first_name or owner_name,
+                last_name=owner_last_name,
             )
         TenantMembership.objects.get_or_create(user=user, company=company, defaults={"role": "OWNER"})
 
     raw_token = secrets.token_urlsafe(32)
     with schema_context(company.schema_name):
+        from catalog.models import Category
         from companies.models import Branch, TabletStaff, Terminal, hash_token
 
-        branch = Branch.objects.create(code=branch_code[:16], name=branch_name[:200], phone=phone[:40])
+        branch = Branch.objects.create(
+            code=branch_code[:16],
+            name=branch_name[:200],
+            address=branch_address,
+            phone=phone[:80],
+        )
         terminal = Terminal.objects.create(
             branch=branch,
             code=terminal_code[:16],
@@ -169,11 +198,15 @@ def register_pos_api(request):
         )
         TabletStaff.objects.create(
             branch=branch,
+            username=username[:80],
             full_name=owner_name[:150],
             role="OWNER",
             pin_hash=password[:128],
             is_active=True,
         )
+        if Category.objects.count() == 0:
+            for sort_idx, cat_name in enumerate(["Beef", "Pork", "Poultry", "Sausages & Deli", "Offals"], start=1):
+                Category.objects.create(name=cat_name, sort_order=sort_idx)
 
     port_suffix = _port_suffix(request)
     scheme = "https" if request.is_secure() else request.scheme
@@ -659,11 +692,15 @@ def admin_update_user_api(request, user_id: int):
     payload = json.loads(request.body.decode("utf-8") or "{}")
     if "isActive" in payload:
         new_active = bool(payload["isActive"])
+        if target.email.lower() == "info@freshstock.co.zw" and not new_active:
+            return JsonResponse({"error": "System recovery account cannot be deactivated"}, status=400)
         if target.id == request.user.id and not new_active:
             return JsonResponse({"error": "You cannot deactivate your own account"}, status=400)
         target.is_active = new_active
     if "isSuperuser" in payload:
         new_super = bool(payload["isSuperuser"])
+        if target.email.lower() == "info@freshstock.co.zw" and not new_super:
+            return JsonResponse({"error": "System recovery account must remain a superuser"}, status=400)
         if target.id == request.user.id and not new_super:
             return JsonResponse({"error": "You cannot remove your own superuser privileges"}, status=400)
         target.is_superuser = new_super
