@@ -106,18 +106,30 @@ function renderBranchComparison(branches, cur) {
 
 async function apiFetch(url, options = {}) {
   const headers = Object.assign(
-    { "Content-Type": "application/json", "X-CSRFToken": window.FRESHSTOCK_CSRF },
+    {
+      "Content-Type": "application/json",
+      "X-CSRFToken": window.FRESHSTOCK_CSRF,
+      "X-Requested-With": "XMLHttpRequest",
+    },
     options.headers || {}
   );
   const res = await fetch(url, Object.assign({}, options, { headers }));
+  if (res.status === 401 || (res.redirected && res.url.includes("/login"))) {
+    window.location.href = "/login/";
+    throw new Error("Session expired. Redirecting to sign in...");
+  }
+  const contentType = res.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    throw new Error(`Unexpected server response (HTTP ${res.status}). Please refresh in a few seconds.`);
+  }
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Request failed");
   return data;
 }
 
 async function loadOverview(populateBranches = false) {
-  const branchId = document.getElementById("branchFilter").value;
-  const days = document.getElementById("daysFilter").value || "30";
+  const branchId = document.getElementById("branchFilter")?.value || "";
+  const days = document.getElementById("daysFilter")?.value || "30";
   const params = new URLSearchParams({ days });
   if (branchId) params.set("branchId", branchId);
   const data = await apiFetch(`/api/portal/overview/?${params.toString()}`);
@@ -479,9 +491,9 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
-document.getElementById("branchFilter").addEventListener("change", () => loadOverview(false));
-document.getElementById("daysFilter").addEventListener("change", () => loadOverview(false));
-document.getElementById("refreshBtn").addEventListener("click", () => loadOverview(false));
+document.getElementById("branchFilter")?.addEventListener("change", () => loadOverview(false));
+document.getElementById("daysFilter")?.addEventListener("change", () => loadOverview(false));
+document.getElementById("refreshBtn")?.addEventListener("click", () => loadOverview(false));
 
 loadOverview(true).catch((err) => {
   Swal.fire({ icon: "error", title: "Load Error", text: err.message });

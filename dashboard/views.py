@@ -1,6 +1,7 @@
 import json
 from collections import defaultdict
 from datetime import timedelta
+from functools import wraps
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -108,7 +109,17 @@ def _margin_pct(profit_cents: int, sales_cents: int) -> float:
     return round((profit_cents * 100.0) / sales_cents, 1)
 
 
-@login_required
+def _api_login_required(view_func):
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({"error": "Session expired. Please sign in again."}, status=401)
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
+@_api_login_required
 @require_GET
 def portal_overview_api(request):
     membership = _membership_for(request)
@@ -204,13 +215,13 @@ def portal_overview_api(request):
                 continue
             cat_name = str(entry.get("category") or "Uncategorized")
             cb = category_buckets[cat_name]
-            c_sales = int(entry.get("salesCents", 0))
-            c_cost = int(entry.get("costCents", 0))
-            c_profit = int(entry.get("profitCents", c_sales - c_cost if c_cost else 0))
+            c_sales = int(entry.get("salesCents") or 0)
+            c_cost = int(entry.get("costCents") or 0)
+            c_profit = int(entry.get("profitCents") if entry.get("profitCents") is not None else (c_sales - c_cost if c_cost else 0))
             cb["salesCents"] += c_sales
             cb["costCents"] += c_cost
             cb["profitCents"] += c_profit
-            cb["qtyBaseMilli"] += int(entry.get("qtyBaseMilli", 0))
+            cb["qtyBaseMilli"] += int(entry.get("qtyBaseMilli") or 0)
             if entry.get("uom"):
                 cb["uom"] = str(entry["uom"])
 
@@ -356,7 +367,7 @@ def portal_overview_api(request):
     )
 
 
-@login_required
+@_api_login_required
 @require_http_methods(["POST"])
 def create_branch_api(request):
     membership = _membership_for(request)
@@ -377,7 +388,7 @@ def create_branch_api(request):
     return JsonResponse({"id": str(branch.id), "code": branch.code, "name": branch.name}, status=201)
 
 
-@login_required
+@_api_login_required
 @require_http_methods(["POST"])
 def create_pairing_code_api(request):
     membership = _membership_for(request)
@@ -405,7 +416,7 @@ def create_pairing_code_api(request):
     )
 
 
-@login_required
+@_api_login_required
 @require_http_methods(["POST"])
 def upsert_product_api(request):
     membership = _membership_for(request)

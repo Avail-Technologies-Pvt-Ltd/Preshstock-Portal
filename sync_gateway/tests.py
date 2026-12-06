@@ -237,3 +237,8 @@ class FreshStockTenantTests(FastTenantTestCase):
         self.assertEqual(ov["analytics"]["categoryProfit"][0]["category"], "Beef")
         self.assertEqual(ov["analytics"]["categoryProfit"][0]["profitCents"], 32000)
         self.assertEqual(len(ov["analytics"]["branchComparison"]), 2)
+
+        unauth_client = TenantClient(self.tenant)
+        unauth_res = unauth_client.get("/api/portal/overview/")
+        self.assertEqual(unauth_res.status_code, 401)
+        self.assertEqual(unauth_res["Content-Type"], "application/json")
