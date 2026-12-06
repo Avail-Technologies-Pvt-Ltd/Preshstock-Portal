@@ -46,6 +46,34 @@ async function loadOverview(populateBranches = false) {
   document.getElementById("kpiStockCost").textContent = fmtMoney(data.kpis.stockCostValueCents, cur);
   document.getElementById("kpiStockRetail").textContent = fmtMoney(data.kpis.stockRetailValueCents, cur);
 
+  document.getElementById("summariesCards").innerHTML = data.summaries.length
+    ? data.summaries
+        .map((s) => {
+          const payText =
+            Object.entries(s.paymentBreakdown || {})
+              .map(([k, v]) => `${k}: ${fmtMoney(v, cur)}`)
+              .join(" • ") || "-";
+          return `
+      <div class="p-4 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="font-semibold text-slate-900 text-sm">${s.branchCode} — ${s.branchName}</p>
+            <p class="text-xs text-slate-500">${s.businessDate} • ${s.transactionCount} txns (${s.voidCount} void)</p>
+          </div>
+          <span class="rounded-lg bg-emerald-50 text-emerald-700 px-2.5 py-1 text-xs font-bold shrink-0">
+            +${fmtMoney(s.grossProfitCents, cur)}
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 rounded-xl p-2.5">
+          <div><span class="text-slate-500 block">Net Sales</span><span class="font-semibold text-slate-900">${fmtMoney(s.netSalesCents, cur)}</span></div>
+          <div><span class="text-slate-500 block">FIFO COGS</span><span class="font-semibold text-slate-700">${fmtMoney(s.fifoCogsCents, cur)}</span></div>
+        </div>
+        <p class="text-xs text-slate-600">${payText}</p>
+      </div>`;
+        })
+        .join("")
+    : `<div class="p-6 text-center text-sm text-slate-400">No synced summaries yet.</div>`;
+
   document.getElementById("summariesBody").innerHTML = data.summaries.length
     ? data.summaries
         .map(
@@ -64,6 +92,34 @@ async function loadOverview(populateBranches = false) {
         )
         .join("")
     : `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No synced summaries yet.</td></tr>`;
+
+  document.getElementById("stockCards").innerHTML = data.stockValuations.length
+    ? data.stockValuations
+        .map(
+          (v) => `
+      <div class="p-4 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <p class="font-semibold text-slate-900 text-sm truncate">${v.productName} ${
+              v.isLowStock
+                ? '<span class="ml-1 inline-block rounded bg-amber-100 text-amber-800 px-2 py-0.5 text-[11px]">Low</span>'
+                : ""
+            }</p>
+            <p class="text-xs text-slate-500">${v.branchCode} — ${v.branchName}${v.productDescription ? " • " + v.productDescription : ""}</p>
+          </div>
+          <span class="font-mono text-xs font-bold bg-slate-100 text-slate-800 px-2 py-1 rounded-lg shrink-0">
+            ${fmtQty(v.qtyOnHandMilli, v.baseUom)}
+          </span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-xs bg-slate-50 rounded-xl p-2.5">
+          <div><span class="text-slate-500 block">Batches</span><span class="font-semibold">${v.activeBatchCount}</span></div>
+          <div><span class="text-slate-500 block">Cost Val</span><span class="font-semibold">${fmtMoney(v.stockCostValueCents, cur)}</span></div>
+          <div><span class="text-slate-500 block">Retail Val</span><span class="font-semibold text-rose-700">${fmtMoney(v.stockRetailValueCents, cur)}</span></div>
+        </div>
+      </div>`
+        )
+        .join("")
+    : `<div class="p-6 text-center text-sm text-slate-400">No synced stock valuations yet.</div>`;
 
   document.getElementById("stockBody").innerHTML = data.stockValuations.length
     ? data.stockValuations
@@ -86,6 +142,29 @@ async function loadOverview(populateBranches = false) {
         .join("")
     : `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No synced stock valuations yet.</td></tr>`;
 
+  document.getElementById("productsCards").innerHTML = data.products.length
+    ? data.products
+        .map(
+          (p) => `
+      <div class="p-4 flex items-center justify-between gap-3">
+        <div class="min-w-0 space-y-0.5">
+          <div class="flex items-center gap-2">
+            <p class="font-semibold text-slate-900 text-sm truncate">${p.name}</p>
+            <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-mono text-slate-600 shrink-0">${p.baseUom}</span>
+          </div>
+          <p class="text-xs font-mono text-slate-500">${p.sku}</p>
+          <p class="text-xs text-slate-500 truncate">${p.description || "-"}</p>
+          <p class="text-sm font-bold text-rose-700 pt-0.5">${fmtMoney(p.sellPriceCents, cur)}</p>
+        </div>
+        <button onclick="openProductModal('${p.id}')"
+          class="min-h-[40px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3.5 py-2 text-xs font-semibold text-blue-700 shrink-0">
+          Edit
+        </button>
+      </div>`
+        )
+        .join("")
+    : `<div class="p-6 text-center text-sm text-slate-400">No products yet.</div>`;
+
   document.getElementById("productsBody").innerHTML = data.products.length
     ? data.products
         .map(
@@ -103,6 +182,22 @@ async function loadOverview(populateBranches = false) {
         )
         .join("")
     : `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No products yet.</td></tr>`;
+
+  document.getElementById("terminalsCards").innerHTML = data.terminals.length
+    ? data.terminals
+        .map(
+          (t) => `
+      <div class="p-4 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-semibold text-slate-900 text-sm">${t.deviceName}</p>
+          <p class="text-xs text-slate-500">${t.branchCode} — ${t.branchName}</p>
+          <p class="text-xs text-slate-500 mt-1">Last Sync: ${t.lastSeenAt ? new Date(t.lastSeenAt).toLocaleString() : "Never synced"}</p>
+        </div>
+        <span class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-700 shrink-0">${t.code}</span>
+      </div>`
+        )
+        .join("")
+    : `<div class="p-6 text-center text-sm text-slate-400">No paired tablets yet.</div>`;
 
   document.getElementById("terminalsBody").innerHTML = data.terminals.length
     ? data.terminals
@@ -125,20 +220,30 @@ window.openProductModal = async (productId = null) => {
     title: existing ? "Edit Product" : "Add Butchery Product",
     html: `
       <div class="space-y-3 text-left text-sm">
-        <div><label class="font-semibold">SKU</label>
-          <input id="swSku" class="swal2-input !m-0 !mt-1 !w-full" value="${existing ? existing.sku : ""}" placeholder="BEEF-STEAK" /></div>
-        <div><label class="font-semibold">Product Name</label>
-          <input id="swName" class="swal2-input !m-0 !mt-1 !w-full" value="${existing ? existing.name : ""}" placeholder="Beef Sirloin Steak" /></div>
-        <div><label class="font-semibold">Description</label>
-          <input id="swDesc" class="swal2-input !m-0 !mt-1 !w-full" value="${existing ? existing.description : ""}" placeholder="Grade A chilled cut" /></div>
-        <div class="grid grid-cols-2 gap-2">
-          <div><label class="font-semibold">Default UoM</label>
-            <select id="swUom" class="swal2-select !m-0 !mt-1 !w-full">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">SKU</label>
+          <input id="swSku" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="${existing ? existing.sku : ""}" placeholder="BEEF-STEAK" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Product Name</label>
+          <input id="swName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="${existing ? existing.name : ""}" placeholder="Beef Sirloin Steak" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Description</label>
+          <input id="swDesc" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="${existing ? existing.description : ""}" placeholder="Grade A chilled cut" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Default UoM</label>
+            <select id="swUom" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm bg-white focus:border-rose-600 focus:outline-none">
               <option value="KG" ${!existing || existing.baseUom === "KG" ? "selected" : ""}>KG (Kilogram)</option>
               <option value="PIECE" ${existing && existing.baseUom === "PIECE" ? "selected" : ""}>PIECE</option>
-            </select></div>
-          <div><label class="font-semibold">Price (in cents)</label>
-            <input id="swPrice" type="number" class="swal2-input !m-0 !mt-1 !w-full" value="${existing ? existing.sellPriceCents : 1000}" /></div>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Price (in cents)</label>
+            <input id="swPrice" type="number" inputmode="numeric" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="${existing ? existing.sellPriceCents : 1000}" />
+          </div>
         </div>
       </div>`,
     focusConfirm: false,
@@ -171,9 +276,18 @@ document.getElementById("addBranchBtn").addEventListener("click", async () => {
     title: "Add New Branch",
     html: `
       <div class="space-y-3 text-left text-sm">
-        <input id="brCode" class="swal2-input !m-0 !w-full" placeholder="Branch Code (e.g. BR03)" />
-        <input id="brName" class="swal2-input !m-0 !w-full" placeholder="Branch Name" />
-        <input id="brAddr" class="swal2-input !m-0 !w-full" placeholder="Address (optional)" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Branch Code</label>
+          <input id="brCode" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" placeholder="e.g. BR03" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Branch Name</label>
+          <input id="brName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" placeholder="Branch Name" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Address (optional)</label>
+          <input id="brAddr" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" placeholder="Address (optional)" />
+        </div>
       </div>`,
     showCancelButton: true,
     confirmButtonColor: "#be123c",
@@ -200,9 +314,18 @@ document.getElementById("pairTabletBtn").addEventListener("click", async () => {
     title: "Pair Android Tablet",
     html: `
       <div class="space-y-3 text-left text-sm">
-        <select id="pairBranch" class="swal2-select !m-0 !w-full">${optionsHtml}</select>
-        <input id="pairTerm" class="swal2-input !m-0 !w-full" value="T01" placeholder="Terminal Code (T01)" />
-        <input id="pairName" class="swal2-input !m-0 !w-full" value="Counter Tablet" placeholder="Device Name" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Branch</label>
+          <select id="pairBranch" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm bg-white focus:border-rose-600 focus:outline-none">${optionsHtml}</select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Terminal Code</label>
+          <input id="pairTerm" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="T01" placeholder="T01" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Device Name</label>
+          <input id="pairName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="Counter Tablet" placeholder="Device Name" />
+        </div>
       </div>`,
     showCancelButton: true,
     confirmButtonColor: "#be123c",

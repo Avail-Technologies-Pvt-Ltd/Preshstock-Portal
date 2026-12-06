@@ -2,12 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
   <title>{% block title %}FreshStock Portal{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .swal2-popup { max-width: calc(100vw - 1.5rem) !important; box-sizing: border-box !important; }
+    .swal2-html-container { margin: 0.75rem 0 0 0 !important; padding: 0 0.25rem !important; overflow-x: hidden !important; }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased overflow-x-hidden">
   {% block content %}{% endblock %}
   {% block scripts %}{% endblock %}
 </body>
