@@ -24,8 +24,8 @@ done
 echo "[OK] PostgreSQL is ready!"
 
 echo "Running django-tenants schema migrations..."
-python manage.py makemigrations tenants companies catalog sync_gateway --noinput || true
 python manage.py migrate_schemas --noinput
+python manage.py ensure_tenant_schemas
 echo "[OK] Tenant schema migrations completed!"
 
 echo "Ensuring public and demo tenants exist..."
