@@ -1,13 +1,107 @@
 let cachedData = null;
 
 function fmtMoney(cents, currency = "USD") {
-  const val = ((Number(cents) || 0) / 100).toFixed(2);
-  return `${currency} ${val}`;
+  const num = Number(cents) || 0;
+  const sign = num < 0 ? "-" : "";
+  const val = (Math.abs(num) / 100).toFixed(2);
+  return `${sign}${currency} ${val}`;
 }
 
 function fmtQty(milli, uom) {
   const val = ((Number(milli) || 0) / 1000).toFixed(3);
   return uom === "KG" ? `${val} kg` : `${val} pcs`;
+}
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderProfitTrendChart(trend, cur) {
+  const el = document.getElementById("profitTrendChart");
+  if (!trend || !trend.length) {
+    el.innerHTML = `<div class="h-36 flex items-center justify-center text-sm text-slate-400 bg-slate-50 rounded-xl">No synced sales data in this period yet.</div>`;
+    return;
+  }
+  const maxVal = Math.max(100, ...trend.map((t) => Math.max(t.netSalesCents || 0, t.netProfitCents || 0)));
+  el.innerHTML = `
+    <div class="overflow-x-auto pb-1">
+      <div class="flex items-end gap-2 sm:gap-3 h-40 min-w-[320px] pt-2 border-b border-slate-200">
+        ${trend
+          .map((t) => {
+            const revPct = Math.max(2, Math.round(((t.netSalesCents || 0) / maxVal) * 100));
+            const profCents = Number(t.netProfitCents || 0);
+            const profPct = profCents > 0 ? Math.max(2, Math.round((profCents / maxVal) * 100)) : 2;
+            const profColor = profCents < 0 ? "bg-rose-500" : "bg-emerald-600";
+            return `
+              <div class="flex-1 min-w-[36px] h-full flex flex-col items-center justify-end gap-1" title="${esc(t.date)}: Sales ${fmtMoney(t.netSalesCents, cur)} | Net Profit ${fmtMoney(profCents, cur)} | Shrinkage ${fmtMoney(t.shrinkageLossCents || 0, cur)}">
+                <div class="w-full flex-1 flex items-end justify-center gap-1">
+                  <div class="w-3 sm:w-4 rounded-t bg-slate-800 transition-all" style="height:${revPct}%"></div>
+                  <div class="w-3 sm:w-4 rounded-t ${profColor} transition-all" style="height:${profPct}%"></div>
+                </div>
+                <span class="text-[10px] font-medium text-slate-500 whitespace-nowrap pb-1">${esc(t.label)}</span>
+              </div>`;
+          })
+          .join("")}
+      </div>
+    </div>`;
+}
+
+function renderCategoryProfitChart(categories, cur) {
+  const el = document.getElementById("categoryProfitChart");
+  if (!categories || !categories.length) {
+    el.innerHTML = `<div class="py-8 text-center text-sm text-slate-400">No category breakdown synced in this period yet.</div>`;
+    return;
+  }
+  const topVal = Math.max(100, ...categories.map((c) => Math.max(c.profitCents || 0, c.salesCents || 0)));
+  el.innerHTML = categories
+    .slice(0, 6)
+    .map((c) => {
+      const pct = Math.max(4, Math.min(100, Math.round((Math.max(0, c.profitCents || 0) / topVal) * 100)));
+      const margin = Number(c.marginPct || 0).toFixed(1);
+      return `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs sm:text-sm">
+            <span class="font-semibold text-slate-800">${esc(c.category)}</span>
+            <span class="font-bold text-emerald-700">${fmtMoney(c.profitCents || 0, cur)} <span class="text-slate-400 font-normal">(${margin}%)</span></span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div class="h-full bg-emerald-600 rounded-full" style="width:${pct}%"></div>
+          </div>
+          <p class="text-[11px] text-slate-500">Sales ${fmtMoney(c.salesCents || 0, cur)} • Batch Cost ${fmtMoney(c.costCents || 0, cur)} • ${fmtQty(c.qtyBaseMilli || 0, c.uom || "KG")}</p>
+        </div>`;
+    })
+    .join("");
+}
+
+function renderBranchComparison(branches, cur) {
+  const el = document.getElementById("branchComparisonList");
+  if (!branches || !branches.length) {
+    el.innerHTML = `<div class="py-8 text-center text-sm text-slate-400">No branch profit totals for this period yet.</div>`;
+    return;
+  }
+  const topProfit = Math.max(100, ...branches.map((b) => Math.max(0, b.netProfitCents || 0)));
+  el.innerHTML = branches
+    .map((b) => {
+      const ratio = Math.max(4, Math.min(100, Math.round((Math.max(0, b.netProfitCents || 0) / topProfit) * 100)));
+      const profColor = (b.netProfitCents || 0) < 0 ? "text-rose-700" : "text-emerald-700";
+      const barColor = (b.netProfitCents || 0) < 0 ? "bg-rose-600" : "bg-slate-800";
+      return `
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs sm:text-sm">
+            <span class="font-semibold text-slate-800">${esc(b.branchCode)} - ${esc(b.branchName)}</span>
+            <span class="font-bold ${profColor}">${fmtMoney(b.netProfitCents || 0, cur)} (${Number(b.marginPct || 0).toFixed(1)}%)</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div class="h-full ${barColor} rounded-full" style="width:${ratio}%"></div>
+          </div>
+          <p class="text-[11px] text-slate-500">Sales ${fmtMoney(b.netSalesCents || 0, cur)} • Shrinkage ${fmtMoney(b.shrinkageLossCents || 0, cur)} • ${b.txCount || 0} txns</p>
+        </div>`;
+    })
+    .join("");
 }
 
 async function apiFetch(url, options = {}) {
@@ -23,8 +117,10 @@ async function apiFetch(url, options = {}) {
 
 async function loadOverview(populateBranches = false) {
   const branchId = document.getElementById("branchFilter").value;
-  const qs = branchId ? `?branchId=${encodeURIComponent(branchId)}` : "";
-  const data = await apiFetch(`/api/portal/overview/${qs}`);
+  const days = document.getElementById("daysFilter").value || "30";
+  const params = new URLSearchParams({ days });
+  if (branchId) params.set("branchId", branchId);
+  const data = await apiFetch(`/api/portal/overview/?${params.toString()}`);
   cachedData = data;
   const cur = data.company.currencyCode || "USD";
 
@@ -36,15 +132,29 @@ async function loadOverview(populateBranches = false) {
     for (const b of data.branches) {
       const opt = document.createElement("option");
       opt.value = b.id;
-      opt.textContent = `${b.code} — ${b.name}`;
+      opt.textContent = `${b.code} - ${b.name}`;
       sel.appendChild(opt);
     }
   }
 
   document.getElementById("kpiNetSales").textContent = fmtMoney(data.kpis.netSalesCents, cur);
-  document.getElementById("kpiProfit").textContent = fmtMoney(data.kpis.grossProfitCents, cur);
+  document.getElementById("kpiBatchCost").textContent = fmtMoney(data.kpis.batchCostCents ?? data.kpis.fifoCogsCents, cur);
+  document.getElementById("kpiShrinkage").textContent = fmtMoney(data.kpis.shrinkageLossCents || 0, cur);
+  const returnsCents = Number(data.kpis.customerReturnsCents || 0);
+  document.getElementById("kpiReturnsSub").textContent =
+    returnsCents > 0 ? `Returns: -${fmtMoney(returnsCents, cur)}` : "Spoilage & trim loss";
+  const netProfitEl = document.getElementById("kpiNetProfit");
+  const netProfitVal = Number(data.kpis.netProfitCents ?? data.kpis.grossProfitCents ?? 0);
+  netProfitEl.textContent = fmtMoney(netProfitVal, cur);
+  netProfitEl.className = `text-lg sm:text-xl font-bold mt-1 truncate ${netProfitVal < 0 ? "text-rose-700" : "text-emerald-700"}`;
+  document.getElementById("kpiNetMargin").textContent = `${Number(data.kpis.netMarginPct || 0).toFixed(1)}% net margin`;
   document.getElementById("kpiStockCost").textContent = fmtMoney(data.kpis.stockCostValueCents, cur);
   document.getElementById("kpiStockRetail").textContent = fmtMoney(data.kpis.stockRetailValueCents, cur);
+
+  const analytics = data.analytics || {};
+  renderProfitTrendChart(analytics.profitTrend || [], cur);
+  renderCategoryProfitChart(analytics.categoryProfit || [], cur);
+  renderBranchComparison(analytics.branchComparison || [], cur);
 
   document.getElementById("summariesCards").innerHTML = data.summaries.length
     ? data.summaries
@@ -53,20 +163,24 @@ async function loadOverview(populateBranches = false) {
             Object.entries(s.paymentBreakdown || {})
               .map(([k, v]) => `${k}: ${fmtMoney(v, cur)}`)
               .join(" • ") || "-";
+          const netP = Number(s.netProfitCents ?? s.grossProfitCents ?? 0);
+          const badgeClass = netP < 0 ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
+          const prefix = netP >= 0 ? "+" : "";
           return `
       <div class="p-4 space-y-2">
         <div class="flex items-start justify-between gap-2">
           <div>
-            <p class="font-semibold text-slate-900 text-sm">${s.branchCode} — ${s.branchName}</p>
-            <p class="text-xs text-slate-500">${s.businessDate} • ${s.transactionCount} txns (${s.voidCount} void)</p>
+            <p class="font-semibold text-slate-900 text-sm">${esc(s.branchCode)} - ${esc(s.branchName)}</p>
+            <p class="text-xs text-slate-500">${esc(s.businessDate)} • ${s.transactionCount} txns (${s.voidCount} void)</p>
           </div>
-          <span class="rounded-lg bg-emerald-50 text-emerald-700 px-2.5 py-1 text-xs font-bold shrink-0">
-            +${fmtMoney(s.grossProfitCents, cur)}
+          <span class="rounded-lg ${badgeClass} px-2.5 py-1 text-xs font-bold shrink-0">
+            ${prefix}${fmtMoney(netP, cur)}
           </span>
         </div>
-        <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 rounded-xl p-2.5">
+        <div class="grid grid-cols-3 gap-2 text-xs bg-slate-50 rounded-xl p-2.5">
           <div><span class="text-slate-500 block">Net Sales</span><span class="font-semibold text-slate-900">${fmtMoney(s.netSalesCents, cur)}</span></div>
-          <div><span class="text-slate-500 block">FIFO COGS</span><span class="font-semibold text-slate-700">${fmtMoney(s.fifoCogsCents, cur)}</span></div>
+          <div><span class="text-slate-500 block">Batch Cost</span><span class="font-semibold text-slate-700">${fmtMoney(s.batchCostCents ?? s.fifoCogsCents, cur)}</span></div>
+          <div><span class="text-slate-500 block">Shrinkage</span><span class="font-semibold text-amber-700">${fmtMoney(s.shrinkageLossCents || 0, cur)}</span></div>
         </div>
         <p class="text-xs text-slate-600">${payText}</p>
       </div>`;
@@ -76,22 +190,25 @@ async function loadOverview(populateBranches = false) {
 
   document.getElementById("summariesBody").innerHTML = data.summaries.length
     ? data.summaries
-        .map(
-          (s) => `
+        .map((s) => {
+          const netP = Number(s.netProfitCents ?? s.grossProfitCents ?? 0);
+          const profitColor = netP < 0 ? "text-rose-700" : "text-emerald-700";
+          return `
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3">${s.businessDate}</td>
-        <td class="px-4 py-3 font-medium">${s.branchCode} — ${s.branchName}</td>
+        <td class="px-4 py-3">${esc(s.businessDate)}</td>
+        <td class="px-4 py-3 font-medium">${esc(s.branchCode)} - ${esc(s.branchName)}</td>
         <td class="px-4 py-3">${s.transactionCount} (${s.voidCount} void)</td>
         <td class="px-4 py-3">${fmtMoney(s.netSalesCents, cur)}</td>
-        <td class="px-4 py-3">${fmtMoney(s.fifoCogsCents, cur)}</td>
-        <td class="px-4 py-3 font-semibold text-emerald-700">${fmtMoney(s.grossProfitCents, cur)}</td>
+        <td class="px-4 py-3">${fmtMoney(s.batchCostCents ?? s.fifoCogsCents, cur)}</td>
+        <td class="px-4 py-3 text-amber-700">${fmtMoney(s.shrinkageLossCents || 0, cur)}</td>
+        <td class="px-4 py-3 font-semibold ${profitColor}">${fmtMoney(netP, cur)}</td>
         <td class="px-4 py-3 text-xs text-slate-600">${Object.entries(s.paymentBreakdown || {})
-          .map(([k, v]) => `${k}: ${fmtMoney(v, cur)}`)
+          .map(([k, v]) => `${esc(k)}: ${fmtMoney(v, cur)}`)
           .join(", ") || "-"}</td>
-      </tr>`
-        )
+      </tr>`;
+        })
         .join("")
-    : `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No synced summaries yet.</td></tr>`;
+    : `<tr><td colspan="8" class="px-4 py-6 text-center text-slate-400">No synced summaries yet.</td></tr>`;
 
   document.getElementById("stockCards").innerHTML = data.stockValuations.length
     ? data.stockValuations
@@ -363,6 +480,7 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
 });
 
 document.getElementById("branchFilter").addEventListener("change", () => loadOverview(false));
+document.getElementById("daysFilter").addEventListener("change", () => loadOverview(false));
 document.getElementById("refreshBtn").addEventListener("click", () => loadOverview(false));
 
 loadOverview(true).catch((err) => {

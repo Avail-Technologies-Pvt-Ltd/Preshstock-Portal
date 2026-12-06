@@ -80,6 +80,13 @@ class SyncSummariesView(APIView):
                         {"error": "Each summary requires businessDate (YYYY-MM-DD)"},
                         status=status.HTTP_400_BAD_REQUEST,
                     )
+                net_sales = int(item.get("netSalesCents", 0))
+                batch_cost = int(item.get("fifoCogsCents", 0))
+                customer_returns = int(item.get("customerReturnsCents", 0))
+                shrinkage_loss = int(item.get("shrinkageLossCents", 0))
+                gross_profit = int(item.get("grossProfitCents", (net_sales - customer_returns) - batch_cost))
+                net_profit = int(item.get("netProfitCents", gross_profit - shrinkage_loss))
+
                 DailySalesSummary.objects.update_or_create(
                     branch=terminal.branch,
                     terminal=terminal,
@@ -90,9 +97,12 @@ class SyncSummariesView(APIView):
                         "gross_sales_cents": int(item.get("grossSalesCents", 0)),
                         "discount_cents": int(item.get("discountCents", 0)),
                         "tax_cents": int(item.get("taxCents", 0)),
-                        "net_sales_cents": int(item.get("netSalesCents", 0)),
-                        "fifo_cogs_cents": int(item.get("fifoCogsCents", 0)),
-                        "gross_profit_cents": int(item.get("grossProfitCents", 0)),
+                        "net_sales_cents": net_sales,
+                        "fifo_cogs_cents": batch_cost,
+                        "gross_profit_cents": gross_profit,
+                        "shrinkage_loss_cents": shrinkage_loss,
+                        "customer_returns_cents": customer_returns,
+                        "net_profit_cents": net_profit,
                         "payment_breakdown": item.get("paymentBreakdown", {}),
                         "category_breakdown": item.get("categoryBreakdown", []),
                     },

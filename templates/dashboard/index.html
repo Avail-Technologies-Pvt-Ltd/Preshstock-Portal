@@ -42,6 +42,14 @@
         class="flex-1 sm:flex-initial min-w-0 min-h-[42px] rounded-xl sm:rounded-lg bg-slate-50 border border-slate-300 text-sm px-3 py-2 text-slate-900">
         <option value="">All Branches</option>
       </select>
+      <select id="daysFilter"
+        class="min-h-[42px] rounded-xl sm:rounded-lg bg-slate-50 border border-slate-300 text-sm px-3 py-2 text-slate-900">
+        <option value="0">Today</option>
+        <option value="7">Last 7 Days</option>
+        <option value="30" selected>Last 30 Days</option>
+        <option value="90">Last 90 Days</option>
+        <option value="365">Last 12 Months</option>
+      </select>
       <button id="refreshBtn" type="button"
         class="min-h-[42px] rounded-xl sm:rounded-lg bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition">
         Refresh
@@ -58,23 +66,33 @@
 </header>
 
 <main class="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
-  <!-- KPI Cards: 2x2 compact grid on mobile, 4 cols on desktop -->
-  <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-5 shadow-sm min-w-0">
+  <!-- KPI Cards: 2 cols mobile, 3 cols tablet, 6 cols desktop -->
+  <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
       <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Synced Net Sales</p>
-      <p id="kpiNetSales" class="text-lg sm:text-2xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
+      <p id="kpiNetSales" class="text-lg sm:text-xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-5 shadow-sm min-w-0">
-      <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">FIFO Gross Profit</p>
-      <p id="kpiProfit" class="text-lg sm:text-2xl font-bold text-emerald-700 mt-1 truncate">$0.00</p>
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
+      <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Batch Cost Sold</p>
+      <p id="kpiBatchCost" class="text-lg sm:text-xl font-bold text-slate-800 mt-1 truncate">$0.00</p>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-5 shadow-sm min-w-0">
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
+      <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Shrinkage &amp; Trim</p>
+      <p id="kpiShrinkage" class="text-lg sm:text-xl font-bold text-amber-700 mt-1 truncate">$0.00</p>
+      <p id="kpiReturnsSub" class="text-[11px] text-slate-500 truncate mt-0.5">Spoilage &amp; trim loss</p>
+    </div>
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-emerald-200 bg-emerald-50/30 p-3.5 sm:p-4 shadow-sm min-w-0">
+      <p class="text-[11px] sm:text-xs font-medium text-emerald-800 uppercase truncate">Net Meat Profit</p>
+      <p id="kpiNetProfit" class="text-lg sm:text-xl font-bold text-emerald-700 mt-1 truncate">$0.00</p>
+      <p id="kpiNetMargin" class="text-[11px] text-emerald-700 font-medium truncate mt-0.5">0.0% net margin</p>
+    </div>
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
       <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Stock Value (Cost)</p>
-      <p id="kpiStockCost" class="text-lg sm:text-2xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
+      <p id="kpiStockCost" class="text-lg sm:text-xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-5 shadow-sm min-w-0">
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
       <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Retail Potential</p>
-      <p id="kpiStockRetail" class="text-lg sm:text-2xl font-bold text-rose-700 mt-1 truncate">$0.00</p>
+      <p id="kpiStockRetail" class="text-lg sm:text-xl font-bold text-rose-700 mt-1 truncate">$0.00</p>
     </div>
   </section>
 
@@ -96,6 +114,38 @@
 
   <!-- Tab 1: Summaries & Stock -->
   <section id="tab-summaries" class="tab-panel space-y-5 sm:space-y-6">
+    <!-- Meat Profit Analytics Charts -->
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-bold text-slate-800 text-sm sm:text-base">Revenue vs Net Meat Profit</h2>
+          <p class="text-xs text-slate-500">Daily branch performance after batch cost, customer returns, and shrinkage</p>
+        </div>
+        <div class="flex items-center gap-4 text-xs text-slate-600">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-slate-800 inline-block"></span> Net Sales</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span> Net Meat Profit</span>
+        </div>
+      </div>
+      <div id="profitTrendChart" class="min-h-[160px]"></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+        <div>
+          <h2 class="font-bold text-slate-800 text-sm sm:text-base">Category Profit Breakdown</h2>
+          <p class="text-xs text-slate-500">Sales, batch cost, and profit margin across meat categories</p>
+        </div>
+        <div id="categoryProfitChart" class="space-y-3"></div>
+      </div>
+      <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+        <div>
+          <h2 class="font-bold text-slate-800 text-sm sm:text-base">Branch Meat Profit Comparison</h2>
+          <p class="text-xs text-slate-500">Net profit and shrinkage discipline across locations</p>
+        </div>
+        <div id="branchComparisonList" class="space-y-3"></div>
+      </div>
+    </div>
+
     <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between">
         <h2 class="font-bold text-slate-800 text-sm sm:text-base">Synced Daily Branch Summaries</h2>
@@ -111,8 +161,9 @@
               <th class="px-4 py-3">Branch</th>
               <th class="px-4 py-3">Txns</th>
               <th class="px-4 py-3">Net Sales</th>
-              <th class="px-4 py-3">FIFO COGS</th>
-              <th class="px-4 py-3">Gross Profit</th>
+              <th class="px-4 py-3">Batch Cost</th>
+              <th class="px-4 py-3">Shrinkage</th>
+              <th class="px-4 py-3">Net Profit</th>
               <th class="px-4 py-3">Payments</th>
             </tr>
           </thead>
@@ -123,7 +174,7 @@
 
     <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100">
-        <h2 class="font-bold text-slate-800 text-sm sm:text-base">Branch Stock Levels &amp; FIFO Values</h2>
+        <h2 class="font-bold text-slate-800 text-sm sm:text-base">Branch Stock Levels &amp; Batch Values</h2>
       </div>
       <!-- Mobile Cards -->
       <div id="stockCards" class="md:hidden divide-y divide-slate-100"></div>
@@ -137,7 +188,7 @@
               <th class="px-4 py-3">Description</th>
               <th class="px-4 py-3">On Hand</th>
               <th class="px-4 py-3">Batches</th>
-              <th class="px-4 py-3">FIFO Cost Value</th>
+              <th class="px-4 py-3">Batch Cost Value</th>
               <th class="px-4 py-3">Retail Value</th>
             </tr>
           </thead>

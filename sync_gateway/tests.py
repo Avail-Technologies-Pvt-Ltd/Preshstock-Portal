@@ -145,3 +145,91 @@ class FreshStockTenantTests(FastTenantTestCase):
 
         with schema_context("public"):
             tenant_b.delete(force_drop=True)
+
+    def test_meat_profit_sync_and_portal_analytics(self):
+        from django.utils import timezone
+
+        today_str = timezone.now().date().isoformat()
+        with schema_context(self.tenant.schema_name):
+            pair = self.client.post(
+                "/api/v1/pairing/redeem",
+                data=json.dumps({"code": self.code.code, "terminalCode": "POS-02", "deviceName": "Scale Terminal 2"}),
+                content_type="application/json",
+                HTTP_HOST=self.host,
+            )
+            self.assertEqual(pair.status_code, 200)
+            device_token = pair.json()["deviceToken"]
+
+            # 1. Full Meat Profit sync payload
+            sync_res = self.client.post(
+                "/api/v1/sync/summaries",
+                data=json.dumps(
+                    {
+                        "summaries": [
+                            {
+                                "businessDate": today_str,
+                                "transactionCount": 8,
+                                "voidCount": 1,
+                                "grossSalesCents": 120000,
+                                "discountCents": 2000,
+                                "taxCents": 0,
+                                "netSalesCents": 118000,
+                                "fifoCogsCents": 70000,
+                                "customerReturnsCents": 3000,
+                                "grossProfitCents": 45000,
+                                "shrinkageLossCents": 5000,
+                                "netProfitCents": 40000,
+                                "paymentBreakdown": {"CASH": 68000, "ECOCASH": 50000},
+                                "categoryBreakdown": [
+                                    {
+                                        "category": "Beef",
+                                        "uom": "KG",
+                                        "qtyBaseMilli": 10000,
+                                        "salesCents": 80000,
+                                        "costCents": 48000,
+                                        "profitCents": 32000,
+                                    },
+                                    {
+                                        "category": "Pork",
+                                        "uom": "KG",
+                                        "qtyBaseMilli": 5000,
+                                        "salesCents": 38000,
+                                        "costCents": 22000,
+                                        "profitCents": 16000,
+                                    },
+                                ],
+                            }
+                        ]
+                    }
+                ),
+                content_type="application/json",
+                HTTP_HOST=self.host,
+                HTTP_X_DEVICE_TOKEN=device_token,
+            )
+            self.assertEqual(sync_res.status_code, 200)
+
+            # 2. Legacy summary record without explicit netProfitCents
+            DailySalesSummary.objects.create(
+                branch=self.br1,
+                terminal=self.term1,
+                business_date=today_str,
+                transaction_count=2,
+                net_sales_cents=30000,
+                fifo_cogs_cents=18000,
+                gross_profit_cents=12000,
+            )
+
+        client = TenantClient(self.tenant)
+        self.assertTrue(client.login(username="owner@prime.com", password="pw"))
+        ov = client.get("/api/portal/overview/?days=7").json()
+        self.assertEqual(ov["kpis"]["netSalesCents"], 148000)
+        self.assertEqual(ov["kpis"]["batchCostCents"], 88000)
+        self.assertEqual(ov["kpis"]["grossProfitCents"], 57000)
+        self.assertEqual(ov["kpis"]["shrinkageLossCents"], 5000)
+        self.assertEqual(ov["kpis"]["customerReturnsCents"], 3000)
+        # 40000 from POS-02 + legacy fallback 12000 from BR1-01
+        self.assertEqual(ov["kpis"]["netProfitCents"], 52000)
+        self.assertEqual(len(ov["analytics"]["profitTrend"]), 1)
+        self.assertEqual(ov["analytics"]["categoryProfit"][0]["category"], "Beef")
+        self.assertEqual(ov["analytics"]["categoryProfit"][0]["profitCents"], 32000)
+        self.assertEqual(len(ov["analytics"]["branchComparison"]), 2)

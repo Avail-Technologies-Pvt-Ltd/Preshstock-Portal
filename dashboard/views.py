@@ -1,4 +1,5 @@
 import json
+from collections import defaultdict
 from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
@@ -95,6 +96,18 @@ def home_view(request):
     )
 
 
+def _effective_net_profit_cents(summary: DailySalesSummary) -> int:
+    if summary.net_profit_cents is not None:
+        return int(summary.net_profit_cents)
+    return int(summary.gross_profit_cents) - int(summary.shrinkage_loss_cents)
+
+
+def _margin_pct(profit_cents: int, sales_cents: int) -> float:
+    if sales_cents <= 0:
+        return 0.0
+    return round((profit_cents * 100.0) / sales_cents, 1)
+
+
 @login_required
 @require_GET
 def portal_overview_api(request):
@@ -104,7 +117,10 @@ def portal_overview_api(request):
 
     company = getattr(request, "tenant", None)
     requested_branch = request.GET.get("branchId") or None
-    days = int(request.GET.get("days", "30"))
+    try:
+        days = max(0, min(int(request.GET.get("days", "30")), 3650))
+    except (TypeError, ValueError):
+        days = 30
     since_date = timezone.now().date() - timedelta(days=days)
 
     branches_qs = Branch.objects.all().order_by("code")
@@ -134,8 +150,102 @@ def portal_overview_api(request):
     net_sales = sum(s.net_sales_cents for s in summaries_list)
     fifo_cogs = sum(s.fifo_cogs_cents for s in summaries_list)
     gross_profit = sum(s.gross_profit_cents for s in summaries_list)
+    shrinkage_loss = sum(s.shrinkage_loss_cents for s in summaries_list)
+    customer_returns = sum(s.customer_returns_cents for s in summaries_list)
+    net_profit = sum(_effective_net_profit_cents(s) for s in summaries_list)
     stock_cost = sum(v.stock_cost_value for v in valuations_list)
     stock_retail = sum(v.stock_retail_value for v in valuations_list)
+
+    trend_buckets = defaultdict(
+        lambda: {
+            "netSalesCents": 0,
+            "batchCostCents": 0,
+            "grossProfitCents": 0,
+            "shrinkageLossCents": 0,
+            "netProfitCents": 0,
+            "txCount": 0,
+        }
+    )
+    category_buckets = defaultdict(
+        lambda: {"salesCents": 0, "costCents": 0, "profitCents": 0, "qtyBaseMilli": 0, "uom": "KG"}
+    )
+    branch_buckets = defaultdict(
+        lambda: {
+            "branchName": "",
+            "netSalesCents": 0,
+            "batchCostCents": 0,
+            "shrinkageLossCents": 0,
+            "netProfitCents": 0,
+            "txCount": 0,
+        }
+    )
+
+    for s in summaries_list:
+        s_net_profit = _effective_net_profit_cents(s)
+        day_key = s.business_date.isoformat()
+        tb = trend_buckets[day_key]
+        tb["netSalesCents"] += s.net_sales_cents
+        tb["batchCostCents"] += s.fifo_cogs_cents
+        tb["grossProfitCents"] += s.gross_profit_cents
+        tb["shrinkageLossCents"] += s.shrinkage_loss_cents
+        tb["netProfitCents"] += s_net_profit
+        tb["txCount"] += s.transaction_count
+
+        bb = branch_buckets[s.branch.code]
+        bb["branchName"] = s.branch.name
+        bb["netSalesCents"] += s.net_sales_cents
+        bb["batchCostCents"] += s.fifo_cogs_cents
+        bb["shrinkageLossCents"] += s.shrinkage_loss_cents
+        bb["netProfitCents"] += s_net_profit
+        bb["txCount"] += s.transaction_count
+
+        for entry in (s.category_breakdown or []):
+            if not isinstance(entry, dict):
+                continue
+            cat_name = str(entry.get("category") or "Uncategorized")
+            cb = category_buckets[cat_name]
+            c_sales = int(entry.get("salesCents", 0))
+            c_cost = int(entry.get("costCents", 0))
+            c_profit = int(entry.get("profitCents", c_sales - c_cost if c_cost else 0))
+            cb["salesCents"] += c_sales
+            cb["costCents"] += c_cost
+            cb["profitCents"] += c_profit
+            cb["qtyBaseMilli"] += int(entry.get("qtyBaseMilli", 0))
+            if entry.get("uom"):
+                cb["uom"] = str(entry["uom"])
+
+    profit_trend = [
+        {
+            "date": day_key,
+            "label": day_key[5:],
+            **vals,
+        }
+        for day_key, vals in sorted(trend_buckets.items())
+    ]
+    category_profit = sorted(
+        [
+            {
+                "category": cat_name,
+                **vals,
+                "marginPct": _margin_pct(vals["profitCents"], vals["salesCents"]),
+            }
+            for cat_name, vals in category_buckets.items()
+        ],
+        key=lambda row: (row["profitCents"], row["salesCents"]),
+        reverse=True,
+    )
+    branch_comparison = sorted(
+        [
+            {
+                "branchCode": code,
+                **vals,
+                "marginPct": _margin_pct(vals["netProfitCents"], vals["netSalesCents"]),
+            }
+            for code, vals in branch_buckets.items()
+        ],
+        key=lambda row: (row["netProfitCents"], row["netSalesCents"]),
+        reverse=True,
+    )
 
     products = Product.objects.select_related("category").order_by("name")
     categories = Category.objects.order_by("sort_order", "name")
@@ -152,9 +262,21 @@ def portal_overview_api(request):
             "kpis": {
                 "netSalesCents": net_sales,
                 "fifoCogsCents": fifo_cogs,
+                "batchCostCents": fifo_cogs,
                 "grossProfitCents": gross_profit,
+                "shrinkageLossCents": shrinkage_loss,
+                "customerReturnsCents": customer_returns,
+                "netProfitCents": net_profit,
+                "grossMarginPct": _margin_pct(gross_profit, net_sales),
+                "netMarginPct": _margin_pct(net_profit, net_sales),
                 "stockCostValueCents": stock_cost,
                 "stockRetailValueCents": stock_retail,
+            },
+            "analytics": {
+                "days": days,
+                "profitTrend": profit_trend,
+                "categoryProfit": category_profit,
+                "branchComparison": branch_comparison,
             },
             "branches": [
                 {
@@ -189,7 +311,11 @@ def portal_overview_api(request):
                     "voidCount": s.void_count,
                     "netSalesCents": s.net_sales_cents,
                     "fifoCogsCents": s.fifo_cogs_cents,
+                    "batchCostCents": s.fifo_cogs_cents,
                     "grossProfitCents": s.gross_profit_cents,
+                    "shrinkageLossCents": s.shrinkage_loss_cents,
+                    "customerReturnsCents": s.customer_returns_cents,
+                    "netProfitCents": _effective_net_profit_cents(s),
                     "paymentBreakdown": s.payment_breakdown,
                 }
                 for s in summaries_list
