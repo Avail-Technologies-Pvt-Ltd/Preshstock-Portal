@@ -249,78 +249,63 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-      <!-- Plan 1: Counter POS -->
-      <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm flex flex-col justify-between space-y-6">
-        <div class="space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <span class="rounded-full bg-slate-100 text-slate-800 px-3 py-1 text-xs font-bold">Counter POS</span>
-            <span class="text-xs font-medium text-slate-500">Per Tablet Terminal</span>
-          </div>
+    <div class="max-w-xl mx-auto">
+      <!-- Single Unified Pricing Card -->
+      <div class="bg-slate-900 text-white rounded-2xl border-2 border-rose-600 p-6 sm:p-8 shadow-xl space-y-6">
+        <div class="flex items-center justify-between gap-2">
+          <span class="rounded-full bg-rose-600 text-white px-3 py-1 text-xs font-bold">FreshStock POS Plan</span>
+          <span class="rounded-full bg-slate-800 text-slate-300 px-3 py-1 text-xs font-medium">Per Terminal</span>
+        </div>
 
-          <div>
-            <div class="flex items-baseline gap-1.5">
-              <span id="posPriceValue" class="text-4xl font-extrabold text-slate-900">$20</span>
-              <span id="posPricePeriod" class="text-sm font-medium text-slate-500">/ month</span>
-            </div>
-            <p id="posPriceSub" class="text-xs text-emerald-700 font-semibold mt-1">
-              Or $200 / year on annual billing (2 months free, save $40)
-            </p>
+        <div>
+          <div class="flex items-baseline gap-2">
+            <span id="planPriceValue" class="text-4xl sm:text-5xl font-extrabold text-white">$20</span>
+            <span id="planPricePeriod" class="text-sm font-medium text-slate-300">/ month</span>
           </div>
-
-          <p class="text-sm text-slate-600">
-            Full offline-first Android counter app for selling, weighing, FIFO batch tracking, and thermal receipt printing without internet.
+          <p id="planPriceSub" class="text-xs text-emerald-300 font-semibold mt-1.5">
+            Base Counter POS ($20/mo). Switch to annual for $200/yr (2 months free, save $40).
           </p>
+        </div>
 
-          <ul class="space-y-2.5 text-sm text-slate-700 pt-2 border-t border-slate-100">
-            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>Unlimited offline sales, supplier invoices &amp; FIFO batches</span></li>
-            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>Weighted cuts (KG, G, LBS, cartons) &amp; combined tenders</span></li>
-            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>58mm / 80mm ESC/POS receipts &amp; barcode labels</span></li>
-            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>Role-based logins (Owner, SysAdmin, Manager, Supervisor, Teller)</span></li>
-            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>Local encrypted-ready backups &amp; profit reports</span></li>
+        <!-- Optional Online Access Add-On Selector -->
+        <label for="onlineAddonToggle"
+          class="flex items-center justify-between gap-3 rounded-xl bg-slate-800/90 border border-slate-700 hover:border-rose-500 p-4 cursor-pointer transition">
+          <div class="flex items-start gap-3 min-w-0">
+            <input id="onlineAddonToggle" type="checkbox"
+              class="mt-0.5 h-5 w-5 rounded border-slate-600 text-rose-600 focus:ring-rose-500 bg-slate-900 shrink-0" />
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-white">Add Online Cloud Access</p>
+              <p class="text-xs text-slate-400">Multi-branch sync, remote price push &amp; mobile owner portal</p>
+            </div>
+          </div>
+          <span id="addonPriceBadge" class="rounded-lg bg-emerald-500/15 text-emerald-300 px-2.5 py-1 text-xs font-bold shrink-0">
+            +$10/mo
+          </span>
+        </label>
+
+        <div class="space-y-3 pt-2 border-t border-slate-800">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Included in Counter POS ($20/mo)</p>
+          <ul class="space-y-2.5 text-sm text-slate-200">
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Unlimited offline sales, supplier invoices &amp; FIFO cost batches</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Weighed cuts (KG, G, LBS, cartons) &amp; combined tenders</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>58mm / 80mm ESC/POS receipts &amp; barcode label printing</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Role-based accounts (Owner, SysAdmin, Manager, Supervisor, Teller)</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Local backups &amp; FIFO profit reports</span></li>
+          </ul>
+        </div>
+
+        <div id="addonFeatureList" class="space-y-2.5 pt-3 border-t border-slate-800/80 opacity-65 transition">
+          <p class="text-xs font-bold uppercase tracking-wider text-rose-300">Unlocked with Online Cloud Access (+$10/mo)</p>
+          <ul class="space-y-2 text-sm text-slate-300">
+            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>Isolated workspace (<code class="text-xs bg-slate-800 px-1.5 py-0.5 rounded text-rose-300">company.freshstock.co.zw</code>)</span></li>
+            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>Live branch sales, FIFO COGS &amp; stock valuation monitoring from mobile</span></li>
+            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>Remote catalog &amp; price sync plus 6-digit tablet pairing</span></li>
           </ul>
         </div>
 
         <a href="{% if request.user.is_authenticated %}{% url 'workspaces_list' %}{% else %}{% url 'public_login' %}{% endif %}"
-          class="min-h-[46px] inline-flex items-center justify-center w-full rounded-xl border border-slate-300 hover:bg-slate-900 hover:text-white hover:border-slate-900 text-slate-900 font-semibold text-sm transition">
-          Get Started with Counter POS
-        </a>
-      </div>
-
-      <!-- Plan 2: Counter POS + Online Cloud Access -->
-      <div class="bg-slate-900 text-white rounded-2xl border-2 border-rose-600 p-6 sm:p-8 shadow-xl flex flex-col justify-between space-y-6 relative">
-        <div class="space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <span class="rounded-full bg-rose-600 text-white px-3 py-1 text-xs font-bold">Counter POS + Online Access</span>
-            <span class="rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1 text-[11px] font-semibold">+$10/mo Add-On</span>
-          </div>
-
-          <div>
-            <div class="flex items-baseline gap-1.5">
-              <span id="bundlePriceValue" class="text-4xl font-extrabold text-white">$30</span>
-              <span id="bundlePricePeriod" class="text-sm font-medium text-slate-300">/ month</span>
-            </div>
-            <p id="bundlePriceSub" class="text-xs text-emerald-300 font-semibold mt-1">
-              $20/mo POS + $10/mo Online Hub (or $300 / year, 2 months free, save $60)
-            </p>
-          </div>
-
-          <p class="text-sm text-slate-300">
-            Everything in Counter POS, plus your dedicated <code class="text-xs bg-slate-800 px-1.5 py-0.5 rounded text-rose-300">company.freshstock.co.zw</code> cloud portal and multi-branch sync.
-          </p>
-
-          <ul class="space-y-2.5 text-sm text-slate-200 pt-2 border-t border-slate-800">
-            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Everything included in Counter POS ($20/mo base)</span></li>
-            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Live branch daily sales, FIFO COGS &amp; profit dashboard</span></li>
-            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Real-time stock valuation &amp; low-stock monitoring from mobile</span></li>
-            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Push product &amp; price changes down to all branch tablets</span></li>
-            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Instant 6-digit terminal pairing &amp; isolated tenant database</span></li>
-          </ul>
-        </div>
-
-        <a href="{% if request.user.is_authenticated %}{% url 'workspaces_list' %}{% else %}{% url 'public_login' %}{% endif %}"
-          class="min-h-[46px] inline-flex items-center justify-center w-full rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm shadow-lg shadow-rose-950/50 transition">
-          Launch POS + Online Workspace &rarr;
+          class="min-h-[48px] inline-flex items-center justify-center w-full rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm sm:text-base shadow-lg shadow-rose-950/50 transition">
+          Get Started &rarr;
         </a>
       </div>
     </div>
@@ -418,44 +403,53 @@
 <script>
   const monthlyBtn = document.getElementById("billMonthlyBtn");
   const annualBtn = document.getElementById("billAnnualBtn");
-  const posVal = document.getElementById("posPriceValue");
-  const posPeriod = document.getElementById("posPricePeriod");
-  const posSub = document.getElementById("posPriceSub");
-  const bundleVal = document.getElementById("bundlePriceValue");
-  const bundlePeriod = document.getElementById("bundlePricePeriod");
-  const bundleSub = document.getElementById("bundlePriceSub");
+  const addonToggle = document.getElementById("onlineAddonToggle");
+  const addonBadge = document.getElementById("addonPriceBadge");
+  const addonList = document.getElementById("addonFeatureList");
+  const priceVal = document.getElementById("planPriceValue");
+  const pricePeriod = document.getElementById("planPricePeriod");
+  const priceSub = document.getElementById("planPriceSub");
 
-  function setBillingMode(isAnnual) {
-    if (isAnnual) {
+  let isAnnualBilling = false;
+
+  function renderPricing() {
+    const withOnline = addonToggle.checked;
+
+    if (isAnnualBilling) {
       annualBtn.classList.add("bg-white", "text-slate-900", "shadow-sm");
       annualBtn.classList.remove("text-slate-600");
       monthlyBtn.classList.remove("bg-white", "text-slate-900", "shadow-sm");
       monthlyBtn.classList.add("text-slate-600");
 
-      posVal.textContent = "$200";
-      posPeriod.textContent = "/ year";
-      posSub.textContent = "2 months free included (normally $240/yr, save $40)";
-
-      bundleVal.textContent = "$300";
-      bundlePeriod.textContent = "/ year";
-      bundleSub.textContent = "$200/yr POS + $100/yr Online Hub (2 months free, save $60)";
+      addonBadge.textContent = "+$100/yr";
+      priceVal.textContent = withOnline ? "$300" : "$200";
+      pricePeriod.textContent = "/ year";
+      priceSub.textContent = withOnline
+        ? "$200/yr POS + $100/yr Online Access (2 months free, save $60)"
+        : "2 months free included (normally $240/yr, save $40)";
     } else {
       monthlyBtn.classList.add("bg-white", "text-slate-900", "shadow-sm");
       monthlyBtn.classList.remove("text-slate-600");
       annualBtn.classList.remove("bg-white", "text-slate-900", "shadow-sm");
       annualBtn.classList.add("text-slate-600");
 
-      posVal.textContent = "$20";
-      posPeriod.textContent = "/ month";
-      posSub.textContent = "Or $200 / year on annual billing (2 months free, save $40)";
+      addonBadge.textContent = "+$10/mo";
+      priceVal.textContent = withOnline ? "$30" : "$20";
+      pricePeriod.textContent = "/ month";
+      priceSub.textContent = withOnline
+        ? "$20/mo POS + $10/mo Online Access (or $300/yr, 2 months free)"
+        : "Base Counter POS ($20/mo). Or $200/yr on annual billing (2 months free, save $40).";
+    }
 
-      bundleVal.textContent = "$30";
-      bundlePeriod.textContent = "/ month";
-      bundleSub.textContent = "$20/mo POS + $10/mo Online Hub (or $300 / year, 2 months free, save $60)";
+    if (withOnline) {
+      addonList.classList.remove("opacity-65");
+    } else {
+      addonList.classList.add("opacity-65");
     }
   }
 
-  monthlyBtn.addEventListener("click", () => setBillingMode(false));
-  annualBtn.addEventListener("click", () => setBillingMode(true));
+  monthlyBtn.addEventListener("click", () => { isAnnualBilling = false; renderPricing(); });
+  annualBtn.addEventListener("click", () => { isAnnualBilling = true; renderPricing(); });
+  addonToggle.addEventListener("change", renderPricing);
 </script>
 {% endblock %}
