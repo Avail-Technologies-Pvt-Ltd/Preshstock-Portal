@@ -63,3 +63,43 @@ class BranchStockValuation(models.Model):
     class Meta:
         unique_together = [("branch", "product_id")]
         ordering = ["branch__code", "product_name"]
+
+
+class SyncedExpense(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="synced_expenses")
+    terminal = models.ForeignKey(Terminal, on_delete=models.CASCADE, related_name="synced_expenses")
+    external_id = models.CharField(max_length=96)
+    item = models.CharField(max_length=255)
+    category = models.CharField(max_length=120, default="Operations")
+    amount_cents = models.BigIntegerField(default=0)
+    expense_date = models.DateField()
+    recorded_at = models.DateTimeField()
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("branch", "external_id")]
+        ordering = ["-expense_date", "-recorded_at"]
+
+
+class SyncedSaleTransaction(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="synced_transactions")
+    terminal = models.ForeignKey(Terminal, on_delete=models.CASCADE, related_name="synced_transactions")
+    external_id = models.CharField(max_length=96)
+    receipt_number = models.CharField(max_length=80)
+    cashier_name = models.CharField(max_length=150, blank=True, default="")
+    payment_method = models.CharField(max_length=64, default="CASH")
+    subtotal_cents = models.BigIntegerField(default=0)
+    discount_cents = models.BigIntegerField(default=0)
+    tax_cents = models.BigIntegerField(default=0)
+    total_cents = models.BigIntegerField(default=0)
+    batch_cost_cents = models.BigIntegerField(default=0)
+    profit_cents = models.BigIntegerField(default=0)
+    status = models.CharField(max_length=24, default="COMPLETED")
+    sold_at = models.DateTimeField()
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("branch", "receipt_number")]
+        ordering = ["-sold_at"]

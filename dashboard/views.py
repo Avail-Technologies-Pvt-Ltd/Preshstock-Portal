@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 from catalog.models import Category, Product
 from companies.models import Branch, PairingCode, Terminal
-from sync_gateway.models import BranchStockValuation, DailySalesSummary
+from sync_gateway.models import BranchStockValuation, DailySalesSummary, SyncedExpense, SyncedSaleTransaction
 from tenants.models import TenantMembership
 
 
@@ -193,6 +193,8 @@ def _portal_overview_impl(request):
     summaries_qs = DailySalesSummary.objects.filter(business_date__gte=since_date).select_related("branch", "terminal")
     valuations_qs = BranchStockValuation.objects.all().select_related("branch")
     terminals_qs = Terminal.objects.all().select_related("branch")
+    expenses_qs = SyncedExpense.objects.filter(expense_date__gte=since_date).select_related("branch").order_by("-expense_date", "-recorded_at")
+    transactions_qs = SyncedSaleTransaction.objects.filter(sold_at__date__gte=since_date).select_related("branch", "terminal").order_by("-sold_at")
 
     target_branch = None
     if membership.branch_code:
@@ -206,9 +208,13 @@ def _portal_overview_impl(request):
         summaries_qs = summaries_qs.filter(branch=target_branch)
         valuations_qs = valuations_qs.filter(branch=target_branch)
         terminals_qs = terminals_qs.filter(branch=target_branch)
+        expenses_qs = expenses_qs.filter(branch=target_branch)
+        transactions_qs = transactions_qs.filter(branch=target_branch)
 
     summaries_list = list(summaries_qs)
     valuations_list = list(valuations_qs)
+    expenses_list = list(expenses_qs[:200])
+    transactions_list = list(transactions_qs[:200])
 
     net_sales = sum(_safe_int(s.net_sales_cents) for s in summaries_list)
     fifo_cogs = sum(_safe_int(s.fifo_cogs_cents) for s in summaries_list)
@@ -317,6 +323,10 @@ def _portal_overview_impl(request):
     products = Product.objects.select_related("category").order_by("name")
     categories = Category.objects.order_by("sort_order", "name")
     low_stock_map = {str(p.id): p.low_stock_base_qty for p in products}
+    sell_price_map = {str(p.id): p.sell_price_cents for p in products}
+    last_net_sales = profit_trend[-1]["netSalesCents"] if profit_trend else 0
+    last_sales_date = profit_trend[-1]["date"] if profit_trend else ""
+    total_expenses_cents = sum(_safe_int(e.amount_cents) for e in expenses_list)
 
     return JsonResponse(
         {
@@ -327,6 +337,8 @@ def _portal_overview_impl(request):
                 "currencyCode": company.currency_code,
             },
             "kpis": {
+                "lastNetSalesCents": last_net_sales,
+                "lastSalesDate": last_sales_date,
                 "netSalesCents": net_sales,
                 "fifoCogsCents": fifo_cogs,
                 "batchCostCents": fifo_cogs,
@@ -338,6 +350,7 @@ def _portal_overview_impl(request):
                 "netMarginPct": _margin_pct(net_profit, net_sales),
                 "stockCostValueCents": stock_cost,
                 "stockRetailValueCents": stock_retail,
+                "totalExpensesCents": total_expenses_cents,
             },
             "analytics": {
                 "days": days,
@@ -396,12 +409,46 @@ def _portal_overview_impl(request):
                     "productDescription": v.product_description,
                     "baseUom": v.base_uom,
                     "qtyOnHandMilli": v.qty_on_hand_milli,
+                    "sellingPriceCents": sell_price_map.get(v.product_id)
+                    or (round((v.stock_retail_value * 1000) / v.qty_on_hand_milli) if v.qty_on_hand_milli > 0 else 0),
+                    "avgBuyingCents": (
+                        round((v.stock_cost_value * 1000) / v.qty_on_hand_milli) if v.qty_on_hand_milli > 0 else 0
+                    ),
                     "stockCostValueCents": v.stock_cost_value,
                     "stockRetailValueCents": v.stock_retail_value,
                     "activeBatchCount": v.active_batch_count,
                     "isLowStock": v.qty_on_hand_milli <= low_stock_map.get(v.product_id, 0),
                 }
                 for v in valuations_list
+            ],
+            "expenses": [
+                {
+                    "id": str(e.id),
+                    "branchCode": e.branch.code,
+                    "branchName": e.branch.name,
+                    "item": e.item,
+                    "category": e.category,
+                    "amountCents": e.amount_cents,
+                    "expenseDate": e.expense_date.isoformat(),
+                }
+                for e in expenses_list
+            ],
+            "transactions": [
+                {
+                    "id": str(tx.id),
+                    "branchCode": tx.branch.code,
+                    "branchName": tx.branch.name,
+                    "terminalCode": tx.terminal.code,
+                    "receiptNumber": tx.receipt_number,
+                    "cashierName": tx.cashier_name,
+                    "paymentMethod": tx.payment_method,
+                    "totalCents": tx.total_cents,
+                    "batchCostCents": tx.batch_cost_cents,
+                    "profitCents": tx.profit_cents,
+                    "status": tx.status,
+                    "soldAt": tx.sold_at.isoformat(),
+                }
+                for tx in transactions_list
             ],
             "categories": [{"id": str(c.id), "name": c.name} for c in categories],
             "products": [

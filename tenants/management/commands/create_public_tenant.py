@@ -86,9 +86,14 @@ class Command(BaseCommand):
         with schema_context(schema_name):
             from catalog.models import Category, Product
             from companies.models import Branch, Terminal, hash_token
-            from sync_gateway.models import BranchStockValuation, DailySalesSummary
+            from sync_gateway.models import BranchStockValuation, DailySalesSummary, SyncedExpense, SyncedSaleTransaction
 
             if Branch.objects.exists():
+                if seed_sales and not SyncedSaleTransaction.objects.exists():
+                    br0 = Branch.objects.order_by("code").first()
+                    t0 = Terminal.objects.filter(branch=br0).first()
+                    if br0 and t0:
+                        self._seed_demo_activity(br0, t0)
                 return
 
             created_branches = []
@@ -138,3 +143,52 @@ class Command(BaseCommand):
                     active_batch_count=2,
                     as_of_timestamp=timezone.now(),
                 )
+                self._seed_demo_activity(created_branches[0], term)
+
+    def _seed_demo_activity(self, branch, term):
+        from sync_gateway.models import SyncedExpense, SyncedSaleTransaction
+
+        now = timezone.now()
+        today = date.today()
+        demo_expenses = [
+            ("demo-exp-1", "Abattoir Quarter Delivery #INV-204", "Supplier Stock", 84500),
+            ("demo-exp-2", "Cold Room Diesel & Power", "Utilities", 14500),
+            ("demo-exp-3", "Bone & Fat Trim Deduction (4.2 kg)", "Shrinkage & Trim", 2730),
+        ]
+        for ext_id, item, cat, amt in demo_expenses:
+            SyncedExpense.objects.get_or_create(
+                branch=branch,
+                external_id=ext_id,
+                defaults={
+                    "terminal": term,
+                    "item": item,
+                    "category": cat,
+                    "amount_cents": amt,
+                    "expense_date": today,
+                    "recorded_at": now,
+                },
+            )
+
+        demo_sales = [
+            ("BR01-20261206-001", "Tendai", "CASH", 3450, 2240, 1210, "COMPLETED"),
+            ("BR01-20261206-002", "Chipo", "ECOCASH", 5750, 3680, 2070, "COMPLETED"),
+            ("BR01-20261206-003", "Tendai", "SWIPE", 8200, 5330, 2870, "COMPLETED"),
+            ("BR01-20261206-004", "Chipo", "CASH", 2200, 1430, 770, "COMPLETED"),
+        ]
+        for idx, (receipt, cashier, pay, total, cost, profit, status) in enumerate(demo_sales):
+            SyncedSaleTransaction.objects.get_or_create(
+                branch=branch,
+                receipt_number=receipt,
+                defaults={
+                    "terminal": term,
+                    "external_id": f"demo-sale-{idx+1}",
+                    "cashier_name": cashier,
+                    "payment_method": pay,
+                    "subtotal_cents": total,
+                    "total_cents": total,
+                    "batch_cost_cents": cost,
+                    "profit_cents": profit,
+                    "status": status,
+                    "sold_at": now,
+                },
+            )

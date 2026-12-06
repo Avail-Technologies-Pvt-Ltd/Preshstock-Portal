@@ -149,19 +149,26 @@ async function loadOverview(populateBranches = false) {
     }
   }
 
-  document.getElementById("kpiNetSales").textContent = fmtMoney(data.kpis.netSalesCents, cur);
-  document.getElementById("kpiBatchCost").textContent = fmtMoney(data.kpis.batchCostCents ?? data.kpis.fifoCogsCents, cur);
-  document.getElementById("kpiShrinkage").textContent = fmtMoney(data.kpis.shrinkageLossCents || 0, cur);
-  const returnsCents = Number(data.kpis.customerReturnsCents || 0);
-  document.getElementById("kpiReturnsSub").textContent =
-    returnsCents > 0 ? `Returns: -${fmtMoney(returnsCents, cur)}` : "Spoilage & trim loss";
+  const kpis = data.kpis || {};
+  const lastNet = kpis.lastNetSalesCents ?? kpis.netSalesCents ?? 0;
+  document.getElementById("kpiLastNetSales").textContent = fmtMoney(lastNet, cur);
+  const lastDateLabel = kpis.lastSalesDate ? `${kpis.lastSalesDate} • ` : "";
+  document.getElementById("kpiLastNetSalesSub").textContent = `${lastDateLabel}Period: ${fmtMoney(kpis.netSalesCents, cur)}`;
+
   const netProfitEl = document.getElementById("kpiNetProfit");
-  const netProfitVal = Number(data.kpis.netProfitCents ?? data.kpis.grossProfitCents ?? 0);
+  const netProfitVal = Number(kpis.netProfitCents ?? kpis.grossProfitCents ?? 0);
   netProfitEl.textContent = fmtMoney(netProfitVal, cur);
-  netProfitEl.className = `text-lg sm:text-xl font-bold mt-1 truncate ${netProfitVal < 0 ? "text-rose-700" : "text-emerald-700"}`;
-  document.getElementById("kpiNetMargin").textContent = `${Number(data.kpis.netMarginPct || 0).toFixed(1)}% net margin`;
-  document.getElementById("kpiStockCost").textContent = fmtMoney(data.kpis.stockCostValueCents, cur);
-  document.getElementById("kpiStockRetail").textContent = fmtMoney(data.kpis.stockRetailValueCents, cur);
+  netProfitEl.className = `text-lg sm:text-2xl font-bold mt-1 truncate ${netProfitVal < 0 ? "text-rose-700" : "text-emerald-700"}`;
+  const shrinkNote = (kpis.shrinkageLossCents || 0) > 0 ? ` • Shrink: ${fmtMoney(kpis.shrinkageLossCents, cur)}` : "";
+  document.getElementById("kpiNetMargin").textContent = `${Number(kpis.netMarginPct || 0).toFixed(1)}% net margin${shrinkNote}`;
+
+  document.getElementById("kpiStockCost").textContent = fmtMoney(kpis.stockCostValueCents, cur);
+  const totalBatches = (data.stockValuations || []).reduce((acc, v) => acc + Number(v.activeBatchCount || 0), 0);
+  document.getElementById("kpiStockSub").textContent = `${(data.stockValuations || []).length} cuts • ${totalBatches} batches`;
+
+  document.getElementById("kpiStockRetail").textContent = fmtMoney(kpis.stockRetailValueCents, cur);
+  const upside = Number(kpis.stockRetailValueCents || 0) - Number(kpis.stockCostValueCents || 0);
+  document.getElementById("kpiRetailSub").textContent = `Est. margin: ${fmtMoney(upside, cur)}`;
 
   const analytics = data.analytics || {};
   renderProfitTrendChart(analytics.profitTrend || [], cur);
@@ -229,21 +236,21 @@ async function loadOverview(populateBranches = false) {
       <div class="p-4 space-y-2">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <p class="font-semibold text-slate-900 text-sm truncate">${v.productName} ${
+            <p class="font-semibold text-slate-900 text-sm truncate">${esc(v.productName)} ${
               v.isLowStock
                 ? '<span class="ml-1 inline-block rounded bg-amber-100 text-amber-800 px-2 py-0.5 text-[11px]">Low</span>'
                 : ""
             }</p>
-            <p class="text-xs text-slate-500">${v.branchCode} — ${v.branchName}${v.productDescription ? " • " + v.productDescription : ""}</p>
+            <p class="text-xs text-slate-500">${esc(v.branchCode)} - ${esc(v.branchName)}</p>
           </div>
           <span class="font-mono text-xs font-bold bg-slate-100 text-slate-800 px-2 py-1 rounded-lg shrink-0">
             ${fmtQty(v.qtyOnHandMilli, v.baseUom)}
           </span>
         </div>
         <div class="grid grid-cols-3 gap-2 text-xs bg-slate-50 rounded-xl p-2.5">
-          <div><span class="text-slate-500 block">Batches</span><span class="font-semibold">${v.activeBatchCount}</span></div>
-          <div><span class="text-slate-500 block">Cost Val</span><span class="font-semibold">${fmtMoney(v.stockCostValueCents, cur)}</span></div>
-          <div><span class="text-slate-500 block">Retail Val</span><span class="font-semibold text-rose-700">${fmtMoney(v.stockRetailValueCents, cur)}</span></div>
+          <div><span class="text-slate-500 block">Sell Price</span><span class="font-semibold">${fmtMoney(v.sellingPriceCents || 0, cur)}/${esc(v.baseUom)}</span></div>
+          <div><span class="text-slate-500 block">Avg Buying</span><span class="font-semibold">${fmtMoney(v.avgBuyingCents || 0, cur)}/${esc(v.baseUom)}</span></div>
+          <div><span class="text-slate-500 block">Stock Val</span><span class="font-semibold text-slate-900">${fmtMoney(v.stockCostValueCents, cur)}</span></div>
         </div>
       </div>`
         )
@@ -255,21 +262,95 @@ async function loadOverview(populateBranches = false) {
         .map(
           (v) => `
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3">${v.branchCode} — ${v.branchName}</td>
-        <td class="px-4 py-3 font-semibold">${v.productName} ${
+        <td class="px-4 py-3 font-semibold">${esc(v.productName)} ${
             v.isLowStock
               ? '<span class="ml-1 inline-block rounded bg-amber-100 text-amber-800 px-2 py-0.5 text-xs">Low</span>'
               : ""
           }</td>
-        <td class="px-4 py-3 text-slate-600">${v.productDescription || "-"}</td>
+        <td class="px-4 py-3 text-slate-600">${esc(v.branchCode)} - ${esc(v.branchName)}</td>
         <td class="px-4 py-3 font-mono">${fmtQty(v.qtyOnHandMilli, v.baseUom)}</td>
-        <td class="px-4 py-3">${v.activeBatchCount}</td>
+        <td class="px-4 py-3 font-semibold text-rose-700">${fmtMoney(v.sellingPriceCents || 0, cur)} / ${esc(v.baseUom)}</td>
+        <td class="px-4 py-3 text-slate-700">${fmtMoney(v.avgBuyingCents || 0, cur)} / ${esc(v.baseUom)}</td>
         <td class="px-4 py-3 font-semibold">${fmtMoney(v.stockCostValueCents, cur)}</td>
-        <td class="px-4 py-3">${fmtMoney(v.stockRetailValueCents, cur)}</td>
       </tr>`
         )
         .join("")
-    : `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No synced stock valuations yet.</td></tr>`;
+    : `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No synced stock valuations yet.</td></tr>`;
+
+  const expenses = data.expenses || [];
+  document.getElementById("expensesCards").innerHTML = expenses.length
+    ? expenses
+        .map(
+          (e) => `
+      <div class="p-4 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-semibold text-slate-900 text-sm truncate">${esc(e.item)}</p>
+          <p class="text-xs text-slate-500">${esc(e.category)} • ${esc(e.expenseDate)} • ${esc(e.branchCode)}</p>
+        </div>
+        <span class="font-bold text-amber-700 text-sm shrink-0">${fmtMoney(e.amountCents, cur)}</span>
+      </div>`
+        )
+        .join("")
+    : `<div class="p-6 text-center text-sm text-slate-400">No synced expenses or outgoings in this period.</div>`;
+
+  document.getElementById("expensesBody").innerHTML = expenses.length
+    ? expenses
+        .map(
+          (e) => `
+      <tr class="hover:bg-slate-50">
+        <td class="px-4 py-3 font-medium text-slate-900">${esc(e.item)}</td>
+        <td class="px-4 py-3"><span class="rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5 text-xs font-medium">${esc(e.category)}</span></td>
+        <td class="px-4 py-3 font-semibold text-amber-700">${fmtMoney(e.amountCents, cur)}</td>
+        <td class="px-4 py-3 text-slate-600">${esc(e.expenseDate)}</td>
+        <td class="px-4 py-3 text-slate-600">${esc(e.branchCode)} - ${esc(e.branchName)}</td>
+      </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No synced expenses or outgoings in this period.</td></tr>`;
+
+  const txns = data.transactions || [];
+  document.getElementById("transactionsCards").innerHTML = txns.length
+    ? txns
+        .map((tx) => {
+          const isVoid = tx.status === "VOIDED";
+          const statusCls = isVoid ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
+          return `
+      <div class="p-4 space-y-1.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="font-mono font-bold text-slate-900 text-xs">${esc(tx.receiptNumber)}</p>
+            <p class="text-xs text-slate-500">${new Date(tx.soldAt).toLocaleString()} • ${esc(tx.branchCode)} • ${esc(tx.cashierName || "-")}</p>
+          </div>
+          <span class="rounded-full ${statusCls} px-2 py-0.5 text-[11px] font-semibold">${esc(tx.status)}</span>
+        </div>
+        <div class="flex items-center justify-between text-xs pt-1">
+          <span class="text-slate-600">${esc(tx.paymentMethod)}</span>
+          <span class="font-semibold text-slate-900">Total: ${fmtMoney(tx.totalCents, cur)} • <span class="text-emerald-700">Profit: ${fmtMoney(tx.profitCents, cur)}</span></span>
+        </div>
+      </div>`;
+        })
+        .join("")
+    : `<div class="p-6 text-center text-sm text-slate-400">No synced sales transactions in this period.</div>`;
+
+  document.getElementById("transactionsBody").innerHTML = txns.length
+    ? txns
+        .map((tx) => {
+          const isVoid = tx.status === "VOIDED";
+          const statusCls = isVoid ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
+          return `
+      <tr class="hover:bg-slate-50">
+        <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-900">${esc(tx.receiptNumber)}</td>
+        <td class="px-4 py-3 text-xs text-slate-600">${new Date(tx.soldAt).toLocaleString()}</td>
+        <td class="px-4 py-3 text-xs">${esc(tx.branchCode)} - ${esc(tx.branchName)}</td>
+        <td class="px-4 py-3 text-xs">${esc(tx.cashierName || "-")}</td>
+        <td class="px-4 py-3 text-xs">${esc(tx.paymentMethod)}</td>
+        <td class="px-4 py-3 font-semibold">${fmtMoney(tx.totalCents, cur)}</td>
+        <td class="px-4 py-3 font-semibold ${tx.profitCents < 0 ? "text-rose-700" : "text-emerald-700"}">${fmtMoney(tx.profitCents, cur)}</td>
+        <td class="px-4 py-3"><span class="rounded-full ${statusCls} px-2.5 py-0.5 text-xs font-semibold">${esc(tx.status)}</span></td>
+      </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="8" class="px-4 py-6 text-center text-slate-400">No synced sales transactions in this period.</td></tr>`;
 
   document.getElementById("productsCards").innerHTML = data.products.length
     ? data.products
@@ -370,6 +451,20 @@ async function loadOverview(populateBranches = false) {
         .join("")
     : `<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">No paired tablets yet.</td></tr>`;
 }
+
+document.querySelectorAll(".op-tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".op-tab-btn").forEach((b) => {
+      b.classList.remove("bg-rose-700", "text-white");
+      b.classList.add("bg-white", "border", "border-slate-200", "text-slate-700");
+    });
+    btn.classList.add("bg-rose-700", "text-white");
+    btn.classList.remove("bg-white", "border", "border-slate-200", "text-slate-700");
+
+    document.querySelectorAll(".op-tab-panel").forEach((p) => p.classList.add("hidden"));
+    document.getElementById(`op-tab-${btn.dataset.opTab}`).classList.remove("hidden");
+  });
+});
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {

@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Dashboard | FreshStock Portal{% endblock %}
 {% block content %}
-<header class="bg-white text-slate-900 border-b border-slate-200 sticky top-0 z-30">
+<header class="bg-slate-200/90 backdrop-blur-md text-slate-900 border-b border-slate-300 shadow-md sticky top-0 z-30">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 space-y-3 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-4">
     <div class="flex items-center justify-between gap-3 min-w-0">
       <div class="flex items-center gap-3 min-w-0">
@@ -78,33 +78,109 @@
 </header>
 
 <main class="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
-  <!-- KPI Cards: 2 cols mobile, 3 cols tablet, 6 cols desktop -->
-  <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
-      <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Synced Net Sales</p>
-      <p id="kpiNetSales" class="text-lg sm:text-xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
+  <!-- Top 4 KPI Cards: Last Net Sales, Profit, Stock Value, Retail Potential -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm min-w-0">
+      <p class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase truncate">Last Net Sales</p>
+      <p id="kpiLastNetSales" class="text-lg sm:text-2xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
+      <p id="kpiLastNetSalesSub" class="text-[11px] text-slate-500 truncate mt-1">Period total: $0.00</p>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
-      <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Batch Cost Sold</p>
-      <p id="kpiBatchCost" class="text-lg sm:text-xl font-bold text-slate-800 mt-1 truncate">$0.00</p>
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-emerald-200 bg-emerald-50/30 p-4 sm:p-5 shadow-sm min-w-0">
+      <p class="text-[11px] sm:text-xs font-semibold text-emerald-800 uppercase truncate">Profit</p>
+      <p id="kpiNetProfit" class="text-lg sm:text-2xl font-bold text-emerald-700 mt-1 truncate">$0.00</p>
+      <p id="kpiNetMargin" class="text-[11px] text-emerald-700 font-medium truncate mt-1">0.0% net margin</p>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
-      <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Shrinkage &amp; Trim</p>
-      <p id="kpiShrinkage" class="text-lg sm:text-xl font-bold text-amber-700 mt-1 truncate">$0.00</p>
-      <p id="kpiReturnsSub" class="text-[11px] text-slate-500 truncate mt-0.5">Spoilage &amp; trim loss</p>
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm min-w-0">
+      <p class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase truncate">Stock Value</p>
+      <p id="kpiStockCost" class="text-lg sm:text-2xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
+      <p id="kpiStockSub" class="text-[11px] text-slate-500 truncate mt-1">Batch cost on hand</p>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-emerald-200 bg-emerald-50/30 p-3.5 sm:p-4 shadow-sm min-w-0">
-      <p class="text-[11px] sm:text-xs font-medium text-emerald-800 uppercase truncate">Net Meat Profit</p>
-      <p id="kpiNetProfit" class="text-lg sm:text-xl font-bold text-emerald-700 mt-1 truncate">$0.00</p>
-      <p id="kpiNetMargin" class="text-[11px] text-emerald-700 font-medium truncate mt-0.5">0.0% net margin</p>
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm min-w-0">
+      <p class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase truncate">Retail Potential</p>
+      <p id="kpiStockRetail" class="text-lg sm:text-2xl font-bold text-rose-700 mt-1 truncate">$0.00</p>
+      <p id="kpiRetailSub" class="text-[11px] text-slate-500 truncate mt-1">Expected shelf revenue</p>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
-      <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Stock Value (Cost)</p>
-      <p id="kpiStockCost" class="text-lg sm:text-xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
+  </section>
+
+  <!-- Primary Operations Element with Tabs: Stock | Expenses | Sales -->
+  <section class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-4 sm:px-5 pt-3.5 pb-2.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex overflow-x-auto no-scrollbar gap-2">
+        <button data-op-tab="stock"
+          class="op-tab-btn shrink-0 min-h-[38px] px-4 py-1.5 rounded-lg text-sm font-semibold bg-rose-700 text-white transition">
+          Stock
+        </button>
+        <button data-op-tab="expenses"
+          class="op-tab-btn shrink-0 min-h-[38px] px-4 py-1.5 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+          Expenses
+        </button>
+        <button data-op-tab="sales"
+          class="op-tab-btn shrink-0 min-h-[38px] px-4 py-1.5 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+          Sales
+        </button>
+      </div>
+      <span id="opTabMeta" class="text-xs text-slate-500 font-medium">Read-only synced records</span>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-3.5 sm:p-4 shadow-sm min-w-0">
-      <p class="text-[11px] sm:text-xs font-medium text-slate-500 uppercase truncate">Retail Potential</p>
-      <p id="kpiStockRetail" class="text-lg sm:text-xl font-bold text-rose-700 mt-1 truncate">$0.00</p>
+
+    <!-- Stock Tab -->
+    <div id="op-tab-stock" class="op-tab-panel">
+      <div id="stockCards" class="md:hidden divide-y divide-slate-100"></div>
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Stock Item</th>
+              <th class="px-4 py-3">Branch</th>
+              <th class="px-4 py-3">Quantity</th>
+              <th class="px-4 py-3">Selling Price</th>
+              <th class="px-4 py-3">Avg Buying</th>
+              <th class="px-4 py-3">Stock Value</th>
+            </tr>
+          </thead>
+          <tbody id="stockBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Expenses Tab -->
+    <div id="op-tab-expenses" class="op-tab-panel hidden">
+      <div id="expensesCards" class="md:hidden divide-y divide-slate-100"></div>
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Item</th>
+              <th class="px-4 py-3">Category</th>
+              <th class="px-4 py-3">Price</th>
+              <th class="px-4 py-3">Date</th>
+              <th class="px-4 py-3">Branch</th>
+            </tr>
+          </thead>
+          <tbody id="expensesBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Sales Tab -->
+    <div id="op-tab-sales" class="op-tab-panel hidden">
+      <div id="transactionsCards" class="md:hidden divide-y divide-slate-100"></div>
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Receipt #</th>
+              <th class="px-4 py-3">Date &amp; Time</th>
+              <th class="px-4 py-3">Branch</th>
+              <th class="px-4 py-3">Cashier</th>
+              <th class="px-4 py-3">Payment</th>
+              <th class="px-4 py-3">Total</th>
+              <th class="px-4 py-3">Profit</th>
+              <th class="px-4 py-3">Status</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -112,7 +188,7 @@
   <div class="flex overflow-x-auto no-scrollbar gap-2 border-b border-slate-200 pb-2.5 -mx-4 px-4 sm:mx-0 sm:px-0">
     <button data-tab="summaries"
       class="tab-btn shrink-0 min-h-[42px] px-4 py-2 rounded-xl sm:rounded-lg text-sm font-semibold whitespace-nowrap bg-rose-700 text-white">
-      Summaries &amp; Stock
+      Profit Analytics &amp; Summaries
     </button>
     <button data-tab="catalog"
       class="tab-btn shrink-0 min-h-[42px] px-4 py-2 rounded-xl sm:rounded-lg text-sm font-semibold whitespace-nowrap bg-white border border-slate-200 text-slate-700">
@@ -124,7 +200,7 @@
     </button>
   </div>
 
-  <!-- Tab 1: Summaries & Stock -->
+  <!-- Tab 1: Profit Analytics & Daily Summaries -->
   <section id="tab-summaries" class="tab-panel space-y-5 sm:space-y-6">
     <!-- Meat Profit Analytics Charts -->
     <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
@@ -184,31 +260,7 @@
       </div>
     </div>
 
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100">
-        <h2 class="font-bold text-slate-800 text-sm sm:text-base">Branch Stock Levels &amp; Batch Values</h2>
-      </div>
-      <!-- Mobile Cards -->
-      <div id="stockCards" class="md:hidden divide-y divide-slate-100"></div>
-      <!-- Desktop Table -->
-      <div class="hidden md:block overflow-x-auto">
-        <table class="w-full text-sm text-left">
-          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
-            <tr>
-              <th class="px-4 py-3">Branch</th>
-              <th class="px-4 py-3">Product</th>
-              <th class="px-4 py-3">Description</th>
-              <th class="px-4 py-3">On Hand</th>
-              <th class="px-4 py-3">Batches</th>
-              <th class="px-4 py-3">Batch Cost Value</th>
-              <th class="px-4 py-3">Retail Value</th>
-            </tr>
-          </thead>
-          <tbody id="stockBody" class="divide-y divide-slate-100"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
+  <!-- Tab 1 continued -->
 
   <!-- Tab 2: Catalog & Prices (Read-Only) -->
   <section id="tab-catalog" class="tab-panel hidden space-y-4">
@@ -296,5 +348,5 @@
   window.FRESHSTOCK_CSRF = "{{ csrf_token }}";
   window.FRESHSTOCK_USER_BRANCH = "{{ user_branch_id|default:'' }}";
 </script>
-<script src="{% static 'js/portal.js' %}?v=1.0.21"></script>
+<script src="{% static 'js/portal.js' %}?v=1.0.22"></script>
 {% endblock %}

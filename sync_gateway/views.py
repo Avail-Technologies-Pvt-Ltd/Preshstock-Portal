@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timezone as dt_timezone
+from datetime import date, datetime, timezone as dt_timezone
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from catalog.models import Category, Product
 from companies.models import PairingCode, TabletStaff, Terminal, hash_token
 from .authentication import TerminalTokenAuthentication
-from .models import BranchStockValuation, DailySalesSummary, ShiftSummary
+from .models import BranchStockValuation, DailySalesSummary, ShiftSummary, SyncedExpense, SyncedSaleTransaction
 
 
 class PairTerminalView(APIView):
@@ -233,5 +233,103 @@ class SyncCatalogDeltaView(APIView):
                     }
                     for u in staff
                 ],
+            }
+        )
+
+
+class SyncExpensesView(APIView):
+    authentication_classes = [TerminalTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        terminal: Terminal = request.auth
+        tenant = getattr(request, "tenant", None)
+        expenses = request.data.get("expenses", [])
+        if not isinstance(expenses, list):
+            return Response({"error": "expenses must be a list"}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            for item in expenses:
+                ext_id = str(item.get("id") or "").strip()
+                if not ext_id:
+                    continue
+                rec_ms = item.get("recordedAt")
+                rec_dt = (
+                    datetime.fromtimestamp(int(rec_ms) / 1000.0, tz=dt_timezone.utc)
+                    if rec_ms
+                    else timezone.now()
+                )
+                exp_date = parse_date(str(item.get("expenseDate", ""))) or rec_dt.date()
+                SyncedExpense.objects.update_or_create(
+                    branch=terminal.branch,
+                    external_id=ext_id[:96],
+                    defaults={
+                        "terminal": terminal,
+                        "item": str(item.get("item", "Expense"))[:255],
+                        "category": str(item.get("category", "Operations"))[:120],
+                        "amount_cents": int(item.get("amountCents", 0)),
+                        "expense_date": exp_date,
+                        "recorded_at": rec_dt,
+                    },
+                )
+
+        return Response(
+            {
+                "acked": len(expenses),
+                "schemaName": tenant.schema_name if tenant else "",
+                "branchId": str(terminal.branch_id),
+            }
+        )
+
+
+class SyncTransactionsView(APIView):
+    authentication_classes = [TerminalTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        terminal: Terminal = request.auth
+        tenant = getattr(request, "tenant", None)
+        txns = request.data.get("transactions", [])
+        if not isinstance(txns, list):
+            return Response({"error": "transactions must be a list"}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            for item in txns:
+                receipt = str(item.get("receiptNumber") or "").strip()
+                if not receipt:
+                    continue
+                sold_ms = item.get("soldAt")
+                sold_dt = (
+                    datetime.fromtimestamp(int(sold_ms) / 1000.0, tz=dt_timezone.utc)
+                    if sold_ms
+                    else timezone.now()
+                )
+                total_cents = int(item.get("totalCents", 0))
+                batch_cost = int(item.get("batchCostCents", 0))
+                profit_cents = int(item.get("profitCents", total_cents - batch_cost))
+                SyncedSaleTransaction.objects.update_or_create(
+                    branch=terminal.branch,
+                    receipt_number=receipt[:80],
+                    defaults={
+                        "terminal": terminal,
+                        "external_id": str(item.get("id") or receipt)[:96],
+                        "cashier_name": str(item.get("cashierName", ""))[:150],
+                        "payment_method": str(item.get("paymentMethod", "CASH"))[:64],
+                        "subtotal_cents": int(item.get("subtotalCents", total_cents)),
+                        "discount_cents": int(item.get("discountCents", 0)),
+                        "tax_cents": int(item.get("taxCents", 0)),
+                        "total_cents": total_cents,
+                        "batch_cost_cents": batch_cost,
+                        "profit_cents": profit_cents,
+                        "status": str(item.get("status", "COMPLETED"))[:24],
+                        "sold_at": sold_dt,
+                    },
+                )
+
+        return Response(
+            {
+                "acked": len(txns),
+                "schemaName": tenant.schema_name if tenant else "",
+                "branchId": str(terminal.branch_id),
             }
         )

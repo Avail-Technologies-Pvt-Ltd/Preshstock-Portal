@@ -347,3 +347,96 @@ class FreshStockTenantTests(FastTenantTestCase):
             if created_co:
                 created_co.delete(force_drop=True)
             superuser.delete()
+
+    def test_sync_expenses_and_transactions_for_dashboard_tabs(self):
+        from django.utils import timezone
+
+        client = TenantClient(self.tenant)
+        with schema_context(self.tenant.schema_name):
+            pairing = PairingCode.generate_for_branch(self.br1, terminal_code="T09", device_name="Scale Tab")
+
+        pair = client.post(
+            "/api/v1/sync/pair",
+            data=json.dumps({"pairingCode": pairing.code}),
+            content_type="application/json",
+        )
+        self.assertEqual(pair.status_code, 200)
+        token = pair.json()["deviceToken"]
+
+        today_str = timezone.now().date().isoformat()
+        now_ms = int(timezone.now().timestamp() * 1000)
+
+        exp_res = client.post(
+            "/api/v1/sync/expenses",
+            data=json.dumps(
+                {
+                    "expenses": [
+                        {
+                            "id": "exp-101",
+                            "item": "Cold Room Power",
+                            "category": "Utilities",
+                            "amountCents": 4500,
+                            "expenseDate": today_str,
+                            "recordedAt": now_ms,
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=token,
+        )
+        self.assertEqual(exp_res.status_code, 200)
+
+        tx_res = client.post(
+            "/api/v1/sync/transactions",
+            data=json.dumps(
+                {
+                    "transactions": [
+                        {
+                            "id": "sale-101",
+                            "receiptNumber": "BR01-0001",
+                            "cashierName": "Tendai",
+                            "paymentMethod": "CASH",
+                            "totalCents": 12500,
+                            "batchCostCents": 7500,
+                            "profitCents": 5000,
+                            "status": "COMPLETED",
+                            "soldAt": now_ms,
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=token,
+        )
+        self.assertEqual(tx_res.status_code, 200)
+
+        val_res = client.post(
+            "/api/v1/sync/stock-valuations",
+            data=json.dumps(
+                {
+                    "asOfTimestamp": now_ms,
+                    "valuations": [
+                        {
+                            "productId": "cut-1",
+                            "productName": "Ribeye",
+                            "baseUom": "KG",
+                            "qtyOnHandMilli": 10000,
+                            "stockCostValueCents": 80000,
+                            "stockRetailValueCents": 120000,
+                            "activeBatchCount": 2,
+                        }
+                    ],
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=token,
+        )
+        self.assertEqual(val_res.status_code, 200)
+
+        self.assertTrue(client.login(username="owner@prime.com", password="pw"))
+        ov = client.get("/api/portal/overview/?days=30").json()
+        self.assertEqual(ov["expenses"][0]["item"], "Cold Room Power")
+        self.assertEqual(ov["transactions"][0]["receiptNumber"], "BR01-0001")
+        self.assertEqual(ov["stockValuations"][0]["sellingPriceCents"], 12000)
+        self.assertEqual(ov["stockValuations"][0]["avgBuyingCents"], 8000)
