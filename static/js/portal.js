@@ -278,39 +278,67 @@ async function loadOverview(populateBranches = false) {
       <div class="p-4 flex items-center justify-between gap-3">
         <div class="min-w-0 space-y-0.5">
           <div class="flex items-center gap-2">
-            <p class="font-semibold text-slate-900 text-sm truncate">${p.name}</p>
-            <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-mono text-slate-600 shrink-0">${p.baseUom}</span>
+            <p class="font-semibold text-slate-900 text-sm truncate">${esc(p.name)}</p>
+            <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-mono text-slate-600 shrink-0">${esc(p.baseUom)}</span>
           </div>
-          <p class="text-xs font-mono text-slate-500">${p.sku}</p>
-          <p class="text-xs text-slate-500 truncate">${p.description || "-"}</p>
-          <p class="text-sm font-bold text-rose-700 pt-0.5">${fmtMoney(p.sellPriceCents, cur)}</p>
+          <p class="text-xs font-mono text-slate-500">${esc(p.sku)}</p>
+          <p class="text-xs text-slate-500 truncate">${esc(p.description || "-")}</p>
         </div>
-        <button onclick="openProductModal('${p.id}')"
-          class="min-h-[40px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3.5 py-2 text-xs font-semibold text-blue-700 shrink-0">
-          Edit
-        </button>
+        <p class="text-sm font-bold text-rose-700 shrink-0">${fmtMoney(p.sellPriceCents, cur)}</p>
       </div>`
         )
         .join("")
-    : `<div class="p-6 text-center text-sm text-slate-400">No products yet.</div>`;
+    : `<div class="p-6 text-center text-sm text-slate-400">No products synced yet.</div>`;
 
   document.getElementById("productsBody").innerHTML = data.products.length
     ? data.products
         .map(
           (p) => `
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3 font-mono text-xs">${p.sku}</td>
-        <td class="px-4 py-3 font-semibold">${p.name}</td>
-        <td class="px-4 py-3 text-slate-600">${p.description || "-"}</td>
-        <td class="px-4 py-3">${p.baseUom}</td>
+        <td class="px-4 py-3 font-mono text-xs">${esc(p.sku)}</td>
+        <td class="px-4 py-3 font-semibold">${esc(p.name)}</td>
+        <td class="px-4 py-3 text-slate-600">${esc(p.description || "-")}</td>
+        <td class="px-4 py-3">${esc(p.baseUom)}</td>
         <td class="px-4 py-3 font-semibold">${fmtMoney(p.sellPriceCents, cur)}</td>
-        <td class="px-4 py-3">
-          <button onclick="openProductModal('${p.id}')" class="text-blue-600 hover:underline text-xs font-semibold">Edit</button>
-        </td>
       </tr>`
         )
         .join("")
-    : `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No products yet.</td></tr>`;
+    : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No products synced yet.</td></tr>`;
+
+  const branchesCardsEl = document.getElementById("branchesCards");
+  if (branchesCardsEl) {
+    branchesCardsEl.innerHTML = data.branches.length
+      ? data.branches
+          .map(
+            (b) => `
+      <div class="p-4 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-semibold text-slate-900 text-sm">${esc(b.code)} - ${esc(b.name)}</p>
+          <p class="text-xs text-slate-500 truncate">${esc(b.address || "-")}</p>
+        </div>
+        <span class="rounded-lg ${b.isActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"} px-2.5 py-1 text-xs font-semibold shrink-0">${b.isActive ? "Active" : "Inactive"}</span>
+      </div>`
+          )
+          .join("")
+      : `<div class="p-6 text-center text-sm text-slate-400">No branches configured.</div>`;
+  }
+
+  const branchesBodyEl = document.getElementById("branchesBody");
+  if (branchesBodyEl) {
+    branchesBodyEl.innerHTML = data.branches.length
+      ? data.branches
+          .map(
+            (b) => `
+      <tr class="hover:bg-slate-50">
+        <td class="px-4 py-3 font-mono font-semibold">${esc(b.code)}</td>
+        <td class="px-4 py-3 font-medium">${esc(b.name)}</td>
+        <td class="px-4 py-3 text-slate-600">${esc(b.address || "-")}</td>
+        <td class="px-4 py-3"><span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${b.isActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}">${b.isActive ? "Active" : "Inactive"}</span></td>
+      </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">No branches configured.</td></tr>`;
+  }
 
   document.getElementById("terminalsCards").innerHTML = data.terminals.length
     ? data.terminals
@@ -318,11 +346,11 @@ async function loadOverview(populateBranches = false) {
           (t) => `
       <div class="p-4 flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <p class="font-semibold text-slate-900 text-sm">${t.deviceName}</p>
-          <p class="text-xs text-slate-500">${t.branchCode} — ${t.branchName}</p>
+          <p class="font-semibold text-slate-900 text-sm">${esc(t.deviceName)}</p>
+          <p class="text-xs text-slate-500">${esc(t.branchCode)} - ${esc(t.branchName)}</p>
           <p class="text-xs text-slate-500 mt-1">Last Sync: ${t.lastSeenAt ? new Date(t.lastSeenAt).toLocaleString() : "Never synced"}</p>
         </div>
-        <span class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-700 shrink-0">${t.code}</span>
+        <span class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-700 shrink-0">${esc(t.code)}</span>
       </div>`
         )
         .join("")
@@ -333,149 +361,15 @@ async function loadOverview(populateBranches = false) {
         .map(
           (t) => `
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3">${t.branchCode} — ${t.branchName}</td>
-        <td class="px-4 py-3 font-mono">${t.code}</td>
-        <td class="px-4 py-3">${t.deviceName}</td>
+        <td class="px-4 py-3">${esc(t.branchCode)} - ${esc(t.branchName)}</td>
+        <td class="px-4 py-3 font-mono">${esc(t.code)}</td>
+        <td class="px-4 py-3">${esc(t.deviceName)}</td>
         <td class="px-4 py-3 text-slate-600">${t.lastSeenAt ? new Date(t.lastSeenAt).toLocaleString() : "Never synced"}</td>
       </tr>`
         )
         .join("")
     : `<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">No paired tablets yet.</td></tr>`;
 }
-
-window.openProductModal = async (productId = null) => {
-  const existing = productId && cachedData ? cachedData.products.find((p) => p.id === productId) : null;
-  const { value: formValues } = await Swal.fire({
-    title: existing ? "Edit Product" : "Add Butchery Product",
-    html: `
-      <div class="space-y-3 text-left text-sm">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">SKU</label>
-          <input id="swSku" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="${existing ? existing.sku : ""}" placeholder="BEEF-STEAK" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Product Name</label>
-          <input id="swName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="${existing ? existing.name : ""}" placeholder="Beef Sirloin Steak" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Description</label>
-          <input id="swDesc" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="${existing ? existing.description : ""}" placeholder="Grade A chilled cut" />
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Default UoM</label>
-            <select id="swUom" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm bg-white focus:border-rose-600 focus:outline-none">
-              <option value="KG" ${!existing || existing.baseUom === "KG" ? "selected" : ""}>KG (Kilogram)</option>
-              <option value="PIECE" ${existing && existing.baseUom === "PIECE" ? "selected" : ""}>PIECE</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Price (in cents)</label>
-            <input id="swPrice" type="number" inputmode="numeric" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="${existing ? existing.sellPriceCents : 1000}" />
-          </div>
-        </div>
-      </div>`,
-    focusConfirm: false,
-    showCancelButton: true,
-    confirmButtonColor: "#be123c",
-    preConfirm: () => ({
-      id: existing ? existing.id : null,
-      sku: document.getElementById("swSku").value,
-      name: document.getElementById("swName").value,
-      description: document.getElementById("swDesc").value,
-      baseUom: document.getElementById("swUom").value,
-      sellPriceCents: Number(document.getElementById("swPrice").value || 0),
-    }),
-  });
-
-  if (!formValues) return;
-  try {
-    await apiFetch("/api/portal/products/", { method: "POST", body: JSON.stringify(formValues) });
-    await Swal.fire({ icon: "success", title: "Saved", text: "Product queued for tablet sync.", timer: 1800, showConfirmButton: false });
-    await loadOverview(false);
-  } catch (err) {
-    Swal.fire({ icon: "error", title: "Error", text: err.message });
-  }
-};
-
-document.getElementById("addProductBtn").addEventListener("click", () => window.openProductModal(null));
-
-document.getElementById("addBranchBtn").addEventListener("click", async () => {
-  const { value: formValues } = await Swal.fire({
-    title: "Add New Branch",
-    html: `
-      <div class="space-y-3 text-left text-sm">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Branch Code</label>
-          <input id="brCode" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" placeholder="e.g. BR03" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Branch Name</label>
-          <input id="brName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" placeholder="Branch Name" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Address (optional)</label>
-          <input id="brAddr" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" placeholder="Address (optional)" />
-        </div>
-      </div>`,
-    showCancelButton: true,
-    confirmButtonColor: "#be123c",
-    preConfirm: () => ({
-      code: document.getElementById("brCode").value,
-      name: document.getElementById("brName").value,
-      address: document.getElementById("brAddr").value,
-    }),
-  });
-  if (!formValues) return;
-  try {
-    await apiFetch("/api/portal/branches/", { method: "POST", body: JSON.stringify(formValues) });
-    await Swal.fire({ icon: "success", title: "Branch Added", timer: 1600, showConfirmButton: false });
-    await loadOverview(true);
-  } catch (err) {
-    Swal.fire({ icon: "error", title: "Error", text: err.message });
-  }
-});
-
-document.getElementById("pairTabletBtn").addEventListener("click", async () => {
-  if (!cachedData || !cachedData.branches.length) return;
-  const optionsHtml = cachedData.branches.map((b) => `<option value="${b.id}">${b.code} — ${b.name}</option>`).join("");
-  const { value: formValues } = await Swal.fire({
-    title: "Pair Android Tablet",
-    html: `
-      <div class="space-y-3 text-left text-sm">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Branch</label>
-          <select id="pairBranch" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm bg-white focus:border-rose-600 focus:outline-none">${optionsHtml}</select>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Terminal Code</label>
-          <input id="pairTerm" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="T01" placeholder="T01" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Device Name</label>
-          <input id="pairName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="Counter Tablet" placeholder="Device Name" />
-        </div>
-      </div>`,
-    showCancelButton: true,
-    confirmButtonColor: "#be123c",
-    preConfirm: () => ({
-      branchId: document.getElementById("pairBranch").value,
-      terminalCode: document.getElementById("pairTerm").value,
-      deviceName: document.getElementById("pairName").value,
-    }),
-  });
-  if (!formValues) return;
-  try {
-    const res = await apiFetch("/api/portal/pairing-codes/", { method: "POST", body: JSON.stringify(formValues) });
-    await Swal.fire({
-      icon: "info",
-      title: `Pairing Code: ${res.code}`,
-      html: `<p class="text-sm">Enter this code in the Android tablet setup screen for <b>${res.branchCode}-${res.terminalCode}</b>. Valid for 30 minutes.</p>`,
-    });
-  } catch (err) {
-    Swal.fire({ icon: "error", title: "Error", text: err.message });
-  }
-});
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {

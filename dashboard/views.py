@@ -77,6 +77,30 @@ def logout_view(request):
     return redirect("login")
 
 
+def _superuser_api_required(view_func):
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({"error": "Session expired. Please sign in again."}, status=401)
+        if not request.user.is_superuser:
+            return JsonResponse({"error": "Superuser privileges required."}, status=403)
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
+def _public_admin_sso_url(request) -> str:
+    if not request.user.is_authenticated or not request.user.is_superuser:
+        return ""
+    host = request.get_host()
+    port = ":" + host.split(":", 1)[1] if ":" in host else ""
+    domain = getattr(settings, "PLATFORM_DOMAIN", "localhost")
+    from django.core.signing import TimestampSigner
+
+    token = TimestampSigner(salt="freshstock_admin_sso").sign(str(request.user.id))
+    return f"{request.scheme}://{domain}{port}/sso/admin/?token={token}"
+
+
 @login_required
 def home_view(request):
     membership = _membership_for(request)
@@ -95,6 +119,8 @@ def home_view(request):
         {
             "company": getattr(request, "tenant", None),
             "membership": membership,
+            "is_superuser": request.user.is_superuser,
+            "admin_url": _public_admin_sso_url(request),
             "user_branch_id": locked_branch_id,
             "workspaces_url": _public_workspaces_url(request),
         },
@@ -397,13 +423,9 @@ def _portal_overview_impl(request):
     )
 
 
-@_api_login_required
+@_superuser_api_required
 @require_http_methods(["POST"])
 def create_branch_api(request):
-    membership = _membership_for(request)
-    if not membership or membership.role != "OWNER":
-        return JsonResponse({"error": "Only company owners can create branches"}, status=403)
-
     payload = json.loads(request.body.decode("utf-8") or "{}")
     code = str(payload.get("code", "")).strip().upper()
     name = str(payload.get("name", "")).strip()
@@ -418,13 +440,9 @@ def create_branch_api(request):
     return JsonResponse({"id": str(branch.id), "code": branch.code, "name": branch.name}, status=201)
 
 
-@_api_login_required
+@_superuser_api_required
 @require_http_methods(["POST"])
 def create_pairing_code_api(request):
-    membership = _membership_for(request)
-    if not membership:
-        return JsonResponse({"error": "No tenant access"}, status=403)
-
     payload = json.loads(request.body.decode("utf-8") or "{}")
     branch_id = str(payload.get("branchId", "")).strip()
     terminal_code = str(payload.get("terminalCode", "T01")).strip().upper()
@@ -449,50 +467,7 @@ def create_pairing_code_api(request):
 @_api_login_required
 @require_http_methods(["POST"])
 def upsert_product_api(request):
-    membership = _membership_for(request)
-    if not membership:
-        return JsonResponse({"error": "No tenant access"}, status=403)
-
-    payload = json.loads(request.body.decode("utf-8") or "{}")
-    product_id = payload.get("id")
-    sku = str(payload.get("sku", "")).strip().upper()
-    name = str(payload.get("name", "")).strip()
-    description = str(payload.get("description", "")).strip()
-    base_uom = str(payload.get("baseUom", "KG")).strip().upper()
-    sell_price_cents = int(payload.get("sellPriceCents", 0))
-    low_stock_base_qty = int(payload.get("lowStockBaseQty", 0))
-    category_id = payload.get("categoryId") or None
-
-    if not sku or not name or sell_price_cents < 0:
-        return JsonResponse({"error": "Valid SKU, name, and price are required"}, status=400)
-    if base_uom not in ("KG", "PIECE"):
-        return JsonResponse({"error": "baseUom must be KG or PIECE"}, status=400)
-
-    category = Category.objects.filter(id=category_id).first() if category_id else None
-
-    if product_id:
-        product = Product.objects.filter(id=product_id).first()
-        if not product:
-            return JsonResponse({"error": "Product not found"}, status=404)
-        product.category = category
-        product.sku = sku
-        product.name = name
-        product.description = description
-        product.base_uom = base_uom
-        product.sell_price_cents = sell_price_cents
-        product.low_stock_base_qty = low_stock_base_qty
-        product.save()
-    else:
-        if Product.objects.filter(sku=sku).exists():
-            return JsonResponse({"error": f"SKU {sku} already exists"}, status=400)
-        product = Product.objects.create(
-            category=category,
-            sku=sku,
-            name=name,
-            description=description,
-            base_uom=base_uom,
-            sell_price_cents=sell_price_cents,
-            low_stock_base_qty=low_stock_base_qty,
-        )
-
-    return JsonResponse({"id": str(product.id), "sku": product.sku, "name": product.name}, status=201)
+    return JsonResponse(
+        {"error": "Online portal is read-only inside tenants. Manage catalog and prices from your POS tablet."},
+        status=403,
+    )

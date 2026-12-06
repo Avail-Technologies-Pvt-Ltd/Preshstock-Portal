@@ -251,3 +251,99 @@ class FreshStockTenantTests(FastTenantTestCase):
         call_command("ensure_tenant_schemas")
         res_after_verify = client.get("/api/portal/overview/?days=7")
         self.assertEqual(res_after_verify.status_code, 200)
+
+    def test_tenant_readonly_and_superuser_platform_admin(self):
+        client = TenantClient(self.tenant)
+        self.assertTrue(client.login(username="owner@prime.com", password="pw"))
+
+        # Tenant portal is strictly read-only for regular tenant users
+        prod_res = client.post(
+            "/api/portal/products/",
+            data=json.dumps({"sku": "NEW-01", "name": "Test Cut", "sellPriceCents": 1000}),
+            content_type="application/json",
+        )
+        self.assertEqual(prod_res.status_code, 403)
+
+        br_res = client.post(
+            "/api/portal/branches/",
+            data=json.dumps({"code": "BR99", "name": "Blocked Branch"}),
+            content_type="application/json",
+        )
+        self.assertEqual(br_res.status_code, 403)
+
+        # Public platform admin & mutations blocked for non-superuser
+        from django.test import Client
+
+        with schema_context("public"):
+            pub_tenant = Company.objects.filter(schema_name="public").first()
+            if not pub_tenant:
+                pub_tenant = Company(schema_name="public", name="Public Portal", is_active=True)
+                pub_tenant.auto_create_schema = False
+                pub_tenant.save()
+            Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
+
+        pub_client = Client(HTTP_HOST="localhost")
+        self.assertTrue(pub_client.login(username="owner@prime.com", password="pw"))
+        self.assertEqual(pub_client.get("/platform-admin/").status_code, 403)
+        self.assertEqual(pub_client.get("/api/public/admin/overview/").status_code, 403)
+        self.assertEqual(
+            pub_client.post(
+                "/api/public/companies/",
+                data=json.dumps({"name": "Blocked Co", "schemaName": "blockedco"}),
+                content_type="application/json",
+            ).status_code,
+            403,
+        )
+
+        # Superuser can manage tenants, branches, pairing codes, and user accounts
+        superuser = User.objects.create_superuser(username="admin@freshstock.co.zw", email="admin@freshstock.co.zw", password="adminpw")
+        self.assertTrue(pub_client.login(username="admin@freshstock.co.zw", password="adminpw"))
+        self.assertEqual(pub_client.get("/platform-admin/").status_code, 200)
+
+        co_res = pub_client.post(
+            "/api/public/companies/",
+            data=json.dumps({"name": "Highland Meats", "schemaName": "highland_test", "currencyCode": "USD", "branchCode": "HB01", "branchName": "Main"}),
+            content_type="application/json",
+        )
+        self.assertEqual(co_res.status_code, 201)
+
+        add_br = pub_client.post(
+            "/api/public/admin/tenants/highland_test/branches/",
+            data=json.dumps({"code": "HB02", "name": "Borrowdale", "address": "Sam Levy"}),
+            content_type="application/json",
+        )
+        self.assertEqual(add_br.status_code, 201)
+
+        create_usr = pub_client.post(
+            "/api/public/admin/users/",
+            data=json.dumps({
+                "email": "manager@highland.co.zw",
+                "fullName": "Kuda",
+                "password": "userpass123",
+                "isSuperuser": False,
+                "schemaName": "highland_test",
+                "role": "MANAGER",
+                "branchCode": "HB02",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(create_usr.status_code, 201)
+        new_uid = create_usr.json()["id"]
+
+        upd_usr = pub_client.post(
+            f"/api/public/admin/users/{new_uid}/update/",
+            data=json.dumps({"isActive": False, "newPassword": "userpass456"}),
+            content_type="application/json",
+        )
+        self.assertEqual(upd_usr.status_code, 200)
+        self.assertFalse(upd_usr.json()["isActive"])
+
+        ov = pub_client.get("/api/public/admin/overview/")
+        self.assertEqual(ov.status_code, 200)
+        self.assertTrue(any(t["schemaName"] == "highland_test" and t["branchCount"] == 2 for t in ov.json()["tenants"]))
+
+        with schema_context("public"):
+            created_co = Company.objects.filter(schema_name="highland_test").first()
+            if created_co:
+                created_co.delete(force_drop=True)
+            superuser.delete()

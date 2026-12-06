@@ -12,10 +12,12 @@
       </div>
     </div>
     <div class="flex items-center gap-2.5 w-full sm:w-auto">
-      <button id="newCompanyBtn" type="button"
-        class="flex-1 sm:flex-initial min-h-[42px] rounded-xl bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold whitespace-nowrap transition">
-        + New Company
-      </button>
+      {% if request.user.is_superuser %}
+      <a href="{% url 'platform_admin' %}"
+        class="flex-1 sm:flex-initial text-center min-h-[42px] inline-flex items-center justify-center rounded-xl bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold whitespace-nowrap transition">
+        Platform Admin
+      </a>
+      {% endif %}
       <form method="post" action="{% url 'public_logout' %}" class="shrink-0">
         {% csrf_token %}
         <button type="submit" class="min-h-[42px] rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 px-3.5 py-2 text-sm whitespace-nowrap transition">
@@ -47,54 +49,9 @@
     </div>
     {% empty %}
     <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 text-center text-sm text-slate-500">
-      No company workspaces assigned yet. Tap <b>+ New Company</b> to create one.
+      No company workspaces assigned yet. Contact your platform administrator to grant workspace access.
     </div>
     {% endfor %}
   </div>
 </main>
-{% endblock %}
-
-{% block scripts %}
-<script>
-document.getElementById("newCompanyBtn").addEventListener("click", async () => {
-  const { value: form } = await Swal.fire({
-    title: "New Company Tenant",
-    html: `
-      <div class="space-y-3 text-left text-sm">
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Company Name</label>
-          <input id="coName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" placeholder="e.g. Highland Butcheries" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Subdomain / Schema</label>
-          <input id="coSlug" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" placeholder="e.g. highland" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Base Currency</label>
-          <input id="coCur" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base sm:text-sm focus:border-rose-600 focus:outline-none" value="USD" placeholder="USD" />
-        </div>
-      </div>`,
-    showCancelButton: true,
-    confirmButtonColor: "#be123c",
-    preConfirm: () => ({
-      name: document.getElementById("coName").value,
-      schemaName: document.getElementById("coSlug").value,
-      currencyCode: document.getElementById("coCur").value,
-    }),
-  });
-  if (!form) return;
-  const res = await fetch("/api/public/companies/", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRFToken": "{{ csrf_token }}" },
-    body: JSON.stringify(form),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    Swal.fire({ icon: "error", title: "Error", text: data.error || "Failed" });
-    return;
-  }
-  await Swal.fire({ icon: "success", title: "Tenant Created", text: `Workspace '${data.schemaName}' provisioned.` });
-  window.location.reload();
-});
-</script>
 {% endblock %}

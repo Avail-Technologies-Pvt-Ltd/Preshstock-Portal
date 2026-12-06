@@ -19,6 +19,12 @@
 
       <!-- Quick header actions on mobile -->
       <div class="flex sm:hidden items-center gap-2 shrink-0">
+        {% if is_superuser and admin_url %}
+        <a href="{{ admin_url }}"
+          class="min-h-[38px] inline-flex items-center rounded-lg bg-slate-900 text-white px-2.5 py-1.5 text-xs font-semibold">
+          Admin
+        </a>
+        {% endif %}
         <a href="{{ workspaces_url }}"
           class="min-h-[38px] inline-flex items-center rounded-lg border border-slate-300 hover:bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700">
           Switch
@@ -34,6 +40,12 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2.5">
+      {% if is_superuser and admin_url %}
+      <a href="{{ admin_url }}"
+        class="hidden sm:inline-flex items-center rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-3 py-2 text-sm font-semibold transition">
+        Admin Console
+      </a>
+      {% endif %}
       <a href="{{ workspaces_url }}"
         class="hidden sm:inline-flex items-center rounded-lg border border-slate-300 hover:bg-slate-100 px-3 py-2 text-sm text-slate-700 transition">
         Workspaces
@@ -108,7 +120,7 @@
     </button>
     <button data-tab="branches"
       class="tab-btn shrink-0 min-h-[42px] px-4 py-2 rounded-xl sm:rounded-lg text-sm font-semibold whitespace-nowrap bg-white border border-slate-200 text-slate-700">
-      Branches &amp; Pairing
+      Branches &amp; Terminals
     </button>
   </div>
 
@@ -198,14 +210,10 @@
     </div>
   </section>
 
-  <!-- Tab 2: Catalog & Prices -->
+  <!-- Tab 2: Catalog & Prices (Read-Only) -->
   <section id="tab-catalog" class="tab-panel hidden space-y-4">
-    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-      <p class="text-xs sm:text-sm text-slate-600">Products updated here sync down to branch tablets on their next sync interval.</p>
-      <button id="addProductBtn" type="button"
-        class="w-full sm:w-auto min-h-[44px] rounded-xl sm:rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold whitespace-nowrap">
-        + Add Product
-      </button>
+    <div class="flex items-center justify-between gap-3">
+      <p class="text-xs sm:text-sm text-slate-600">Read-only view of meat cuts and prices synced from branch POS tablets.</p>
     </div>
     <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       <!-- Mobile Cards -->
@@ -220,7 +228,6 @@
               <th class="px-4 py-3">Description</th>
               <th class="px-4 py-3">Default UoM</th>
               <th class="px-4 py-3">Sell Price</th>
-              <th class="px-4 py-3">Action</th>
             </tr>
           </thead>
           <tbody id="productsBody" class="divide-y divide-slate-100"></tbody>
@@ -229,19 +236,40 @@
     </div>
   </section>
 
-  <!-- Tab 3: Branches & Tablet Pairing -->
+  <!-- Tab 3: Branches & Terminals (Read-Only) -->
   <section id="tab-branches" class="tab-panel hidden space-y-4">
-    <div class="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 sm:justify-end">
-      <button id="addBranchBtn" type="button"
-        class="w-full sm:w-auto min-h-[44px] rounded-xl sm:rounded-lg bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 text-sm font-semibold">
-        + Add Branch
-      </button>
-      <button id="pairTabletBtn" type="button"
-        class="w-full sm:w-auto min-h-[44px] rounded-xl sm:rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
-        Generate Tablet Pairing Code
-      </button>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-xs sm:text-sm text-slate-600">Read-only view of registered branches and synced POS terminals.</p>
+      {% if is_superuser and admin_url %}
+      <a href="{{ admin_url }}"
+        class="inline-flex items-center rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 text-xs sm:text-sm font-semibold transition">
+        Manage Tenants, Branches &amp; Users in Admin &rarr;
+      </a>
+      {% endif %}
     </div>
     <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100">
+        <h2 class="font-bold text-slate-800 text-sm sm:text-base">Branches</h2>
+      </div>
+      <div id="branchesCards" class="md:hidden divide-y divide-slate-100"></div>
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Code</th>
+              <th class="px-4 py-3">Name</th>
+              <th class="px-4 py-3">Address</th>
+              <th class="px-4 py-3">Status</th>
+            </tr>
+          </thead>
+          <tbody id="branchesBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100">
+        <h2 class="font-bold text-slate-800 text-sm sm:text-base">Synced POS Terminals</h2>
+      </div>
       <!-- Mobile Cards -->
       <div id="terminalsCards" class="md:hidden divide-y divide-slate-100"></div>
       <!-- Desktop Table -->
@@ -268,5 +296,5 @@
   window.FRESHSTOCK_CSRF = "{{ csrf_token }}";
   window.FRESHSTOCK_USER_BRANCH = "{{ user_branch_id|default:'' }}";
 </script>
-<script src="{% static 'js/portal.js' %}?v=1.0.20"></script>
+<script src="{% static 'js/portal.js' %}?v=1.0.21"></script>
 {% endblock %}

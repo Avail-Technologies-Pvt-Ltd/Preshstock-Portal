@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Superuser Admin Console | FreshStock Portal{% endblock %}
+{% block content %}
+<header class="bg-white text-slate-900 border-b border-slate-200 sticky top-0 z-30">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <img src="{% static 'img/freshstock-logo.png' %}" alt="FreshStock" class="h-9 w-auto shrink-0" />
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-base sm:text-lg font-bold truncate">Superuser Admin Console</h1>
+          <span class="rounded-full bg-rose-100 text-rose-800 px-2 py-0.5 text-[11px] font-bold">SUPERUSER</span>
+        </div>
+        <p class="text-xs text-slate-500 truncate">Signed in as {{ request.user.email|default:request.user.username }}</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'workspaces_list' %}"
+        class="min-h-[38px] inline-flex items-center rounded-lg border border-slate-300 hover:bg-slate-100 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700">
+        Workspaces
+      </a>
+      <a href="/admin/" target="_blank"
+        class="min-h-[38px] inline-flex items-center rounded-lg border border-slate-300 hover:bg-slate-100 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700">
+        Django Admin
+      </a>
+      <form method="post" action="{% url 'public_logout' %}">
+        {% csrf_token %}
+        <button type="submit"
+          class="min-h-[38px] rounded-lg border border-slate-300 hover:bg-slate-100 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700">
+          Sign Out
+        </button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+  <!-- Admin Tabs -->
+  <div class="flex overflow-x-auto no-scrollbar gap-2 border-b border-slate-200 pb-2.5">
+    <button data-tab="tenants"
+      class="admin-tab-btn shrink-0 min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold bg-rose-700 text-white">
+      Tenants
+    </button>
+    <button data-tab="branches"
+      class="admin-tab-btn shrink-0 min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700">
+      Branches &amp; Pairing
+    </button>
+    <button data-tab="users"
+      class="admin-tab-btn shrink-0 min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700">
+      User Accounts Management
+    </button>
+  </div>
+
+  <!-- Tab 1: Tenants -->
+  <section id="admin-tab-tenants" class="admin-panel space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-xs sm:text-sm text-slate-600">Provision isolated tenant schemas, configure currency, and control workspace access.</p>
+      <button id="addTenantBtn" type="button"
+        class="min-h-[42px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
+        + Add Tenant
+      </button>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Company</th>
+              <th class="px-4 py-3">Schema</th>
+              <th class="px-4 py-3">Domain</th>
+              <th class="px-4 py-3">Currency</th>
+              <th class="px-4 py-3">Branches / Users</th>
+              <th class="px-4 py-3">Status</th>
+              <th class="px-4 py-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adminTenantsBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 2: Branches & Pairing -->
+  <section id="admin-tab-branches" class="admin-panel hidden space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <label for="adminTenantSelect" class="text-xs sm:text-sm font-semibold text-slate-700">Tenant:</label>
+        <select id="adminTenantSelect"
+          class="min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"></select>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="adminAddBranchBtn" type="button"
+          class="min-h-[42px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-sm font-semibold">
+          + Add Branch
+        </button>
+        <button id="adminPairBtn" type="button"
+          class="min-h-[42px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
+          Generate Pairing Code
+        </button>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 font-bold text-sm text-slate-800">Tenant Branches</div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Code</th>
+              <th class="px-4 py-3">Name</th>
+              <th class="px-4 py-3">Address</th>
+              <th class="px-4 py-3">Phone</th>
+              <th class="px-4 py-3">Status</th>
+              <th class="px-4 py-3">Action</th>
+            </tr>
+          </thead>
+          <tbody id="adminBranchesBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 font-bold text-sm text-slate-800">Paired Tablets</div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Branch</th>
+              <th class="px-4 py-3">Terminal</th>
+              <th class="px-4 py-3">Device Name</th>
+              <th class="px-4 py-3">Last Seen</th>
+            </tr>
+          </thead>
+          <tbody id="adminTerminalsBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tab 3: User Accounts Management -->
+  <section id="admin-tab-users" class="admin-panel hidden space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-xs sm:text-sm text-slate-600">Create user accounts, manage superuser privileges, reset passwords, and assign tenant memberships.</p>
+      <button id="addUserBtn" type="button"
+        class="min-h-[42px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
+        + Add User Account
+      </button>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Email / Username</th>
+              <th class="px-4 py-3">Name</th>
+              <th class="px-4 py-3">Privileges</th>
+              <th class="px-4 py-3">Tenant Access</th>
+              <th class="px-4 py-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adminUsersBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.FRESHSTOCK_CSRF = "{{ csrf_token }}";
+window.FRESHSTOCK_PORT_SUFFIX = "{{ port_suffix|default:'' }}";
+</script>
+<script src="{% static 'js/platform_admin.js' %}?v=1.0.21"></script>
+{% endblock %}
