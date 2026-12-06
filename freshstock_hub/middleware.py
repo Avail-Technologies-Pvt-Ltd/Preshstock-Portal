@@ -65,7 +65,8 @@ class FreshStockTenantMiddleware(TenantMainMiddleware):
                 tenant.domain_url = hostname
                 request.tenant = tenant
                 connection.set_tenant(request.tenant)
-                self.setup_url_routing(request)
+                request.urlconf = settings.ROOT_URLCONF
+                set_urlconf(settings.ROOT_URLCONF)
                 return None
 
         try:
@@ -76,7 +77,11 @@ class FreshStockTenantMiddleware(TenantMainMiddleware):
         tenant.domain_url = hostname
         request.tenant = tenant
         connection.set_tenant(request.tenant)
-        self.setup_url_routing(request)
+        if tenant.schema_name == "public" and hasattr(settings, "PUBLIC_SCHEMA_URLCONF"):
+            request.urlconf = settings.PUBLIC_SCHEMA_URLCONF
+        else:
+            request.urlconf = settings.ROOT_URLCONF
+        set_urlconf(request.urlconf)
 
 
 class HostNormalizationMiddleware:

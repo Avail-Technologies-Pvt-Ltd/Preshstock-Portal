@@ -1,9 +1,11 @@
 from django.urls import path
 from .views import (
     PairTerminalView,
+    RedeemSubscriptionKeyView,
     SyncCatalogDeltaView,
     SyncExpensesView,
     SyncStockValuationsView,
+    SyncSubscriptionView,
     SyncSummariesView,
     SyncTransactionsView,
 )
@@ -15,4 +17,6 @@ urlpatterns = [
     path("expenses", SyncExpensesView.as_view(), name="sync-expenses"),
     path("transactions", SyncTransactionsView.as_view(), name="sync-transactions"),
     path("catalog", SyncCatalogDeltaView.as_view(), name="sync-catalog"),
+    path("subscription", SyncSubscriptionView.as_view(), name="sync-subscription"),
+    path("subscription/redeem", RedeemSubscriptionKeyView.as_view(), name="sync-subscription-redeem"),
 ]

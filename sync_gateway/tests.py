@@ -440,3 +440,95 @@ class FreshStockTenantTests(FastTenantTestCase):
         self.assertEqual(ov["transactions"][0]["receiptNumber"], "BR01-0001")
         self.assertEqual(ov["stockValuations"][0]["sellingPriceCents"], 12000)
         self.assertEqual(ov["stockValuations"][0]["avgBuyingCents"], 8000)
+
+    def test_pos_auto_registration_subscription_keys_and_grace_period(self):
+        from datetime import timedelta
+        from django.test import Client
+        from django.utils import timezone
+        from tenants.models import AppRelease
+
+        with schema_context("public"):
+            pub_tenant = Company.objects.filter(schema_name="public").first()
+            if not pub_tenant:
+                pub_tenant = Company(schema_name="public", name="Public Portal", is_active=True)
+                pub_tenant.auto_create_schema = False
+                pub_tenant.save()
+            Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
+            AppRelease.objects.create(version_name="1.0.23", version_code=23, whats_new="Initial trial sync", is_latest=True)
+
+        pub_client = Client(HTTP_HOST="localhost")
+        reg_res = pub_client.post(
+            "/api/public/register-pos/",
+            data=json.dumps(
+                {
+                    "companyName": "Zambezi Beef House",
+                    "ownerName": "Farai Choto",
+                    "email": "farai@zambezibeef.co.zw",
+                    "password": "secret123",
+                    "branchName": "Avondale Shop",
+                    "branchCode": "AV01",
+                    "currencyCode": "USD",
+                    "phone": "+263771234567",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(reg_res.status_code, 201)
+        reg_json = reg_res.json()
+        self.assertEqual(reg_json["subscription"]["status"], "ACTIVE")
+        self.assertFalse(reg_json["subscription"]["isReadOnly"])
+        self.assertGreaterEqual(reg_json["subscription"]["daysRemaining"], 29)
+        schema_name = reg_json["schemaName"]
+        dev_token = reg_json["deviceToken"]
+
+        created_co = Company.objects.get(schema_name=schema_name)
+        tenant_client = TenantClient(created_co)
+
+        # App pings subscription status -> returns ACTIVE
+        ping_res = tenant_client.get("/api/v1/sync/subscription", HTTP_X_DEVICE_TOKEN=dev_token)
+        self.assertEqual(ping_res.status_code, 200, f"Unexpected {ping_res.status_code}: {ping_res.content[:300]}")
+        self.assertEqual(ping_res.json()["subscription"]["status"], "ACTIVE")
+
+        # Superuser issues claim key (+365d) -> tablet redeems it -> extends subscription
+        su = User.objects.create_superuser(username="su@freshstock.co.zw", email="su@freshstock.co.zw", password="supw")
+        self.assertTrue(pub_client.login(username="su@freshstock.co.zw", password="supw"))
+        issue_res = pub_client.post(
+            f"/api/public/admin/tenants/{schema_name}/subscription-keys/",
+            data=json.dumps({"planLabel": "Annual", "durationDays": 365, "applyNow": False}),
+            content_type="application/json",
+        )
+        self.assertEqual(issue_res.status_code, 201)
+        key_code = issue_res.json()["keyCode"]
+
+        redeem_res = tenant_client.post(
+            "/api/v1/sync/subscription/redeem",
+            data=json.dumps({"keyCode": key_code}),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=dev_token,
+        )
+        self.assertEqual(redeem_res.status_code, 200)
+        self.assertGreaterEqual(redeem_res.json()["subscription"]["daysRemaining"], 390)
+
+        # Verify 1-month grace period (10 days expired -> GRACE, not read-only) vs >30 days expired -> READ_ONLY
+        now = timezone.now()
+        created_co.refresh_from_db()
+        created_co.subscription_ends_at = now - timedelta(days=10)
+        created_co.save(update_fields=["subscription_ends_at"])
+        grace_ping = tenant_client.get("/api/v1/sync/subscription", HTTP_X_DEVICE_TOKEN=dev_token).json()
+        self.assertEqual(grace_ping["subscription"]["status"], "GRACE")
+        self.assertFalse(grace_ping["subscription"]["isReadOnly"])
+
+        created_co.subscription_ends_at = now - timedelta(days=35)
+        created_co.save(update_fields=["subscription_ends_at"])
+        ro_ping = tenant_client.get("/api/v1/sync/subscription", HTTP_X_DEVICE_TOKEN=dev_token).json()
+        self.assertEqual(ro_ping["subscription"]["status"], "READ_ONLY")
+        self.assertTrue(ro_ping["subscription"]["isReadOnly"])
+
+        # Landing page includes mobile hamburger & APK download / changelog
+        land_html = pub_client.get("/").content.decode("utf-8")
+        self.assertIn("mobileMenuBtn", land_html)
+        self.assertIn("/download/apk/", land_html)
+        self.assertIn("1.0.23", land_html)
+
+        with schema_context("public"):
+            su.delete()

@@ -15,6 +15,15 @@ class Command(BaseCommand):
     help = "Runs tenant schema migrations and verifies Meat Profit columns exist on every tenant schema."
 
     def handle(self, *args, **options):
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                ALTER TABLE IF EXISTS public.tenants_company
+                    ADD COLUMN IF NOT EXISTS grace_period_days integer NOT NULL DEFAULT 30,
+                    ADD COLUMN IF NOT EXISTS phone varchar(64) NOT NULL DEFAULT '',
+                    ADD COLUMN IF NOT EXISTS subscription_ends_at timestamp with time zone NULL;
+                """
+            )
         for comp in Company.objects.exclude(schema_name="public"):
             self.stdout.write(f"Verifying migrations for schema={comp.schema_name}...")
             try:

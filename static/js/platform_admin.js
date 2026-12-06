@@ -1,4 +1,4 @@
-let adminData = { tenants: [], users: [] };
+let adminData = { tenants: [], users: [], releases: [] };
 
 function esc(str) {
   return String(str ?? "")
@@ -31,6 +31,28 @@ async function adminFetch(url, options = {}) {
   return data;
 }
 
+function subBadgeHtml(sub) {
+  if (!sub) return `<span class="text-xs text-slate-400">-</span>`;
+  const cls =
+    sub.status === "ACTIVE"
+      ? "bg-emerald-50 text-emerald-700"
+      : sub.status === "GRACE"
+      ? "bg-amber-50 text-amber-800"
+      : "bg-rose-50 text-rose-700";
+  const endsDate = sub.subscriptionEndsAt ? sub.subscriptionEndsAt.slice(0, 10) : "-";
+  const note =
+    sub.status === "ACTIVE"
+      ? `${sub.daysRemaining}d left`
+      : sub.status === "GRACE"
+      ? `Grace: ${sub.graceDaysRemaining}d`
+      : "Read-Only";
+  return `
+    <div class="space-y-0.5">
+      <span class="inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${cls}">${esc(sub.status)} • ${esc(note)}</span>
+      <p class="text-[11px] text-slate-500 font-mono">Ends: ${esc(endsDate)}</p>
+    </div>`;
+}
+
 function renderTenants() {
   const body = document.getElementById("adminTenantsBody");
   body.innerHTML = adminData.tenants.length
@@ -38,10 +60,10 @@ function renderTenants() {
         .map(
           (t) => `
       <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3 font-semibold text-slate-900">${esc(t.name)}</td>
+        <td class="px-4 py-3 font-semibold text-slate-900">${esc(t.name)} <span class="text-xs text-slate-400 font-normal">(${esc(t.currencyCode)})</span></td>
         <td class="px-4 py-3 font-mono text-xs text-slate-700">${esc(t.schemaName)}</td>
         <td class="px-4 py-3 text-xs text-slate-600">${esc(t.domain)}${esc(window.FRESHSTOCK_PORT_SUFFIX)}</td>
-        <td class="px-4 py-3 font-mono text-xs">${esc(t.currencyCode)}</td>
+        <td class="px-4 py-3">${subBadgeHtml(t.subscription)}</td>
         <td class="px-4 py-3 text-xs text-slate-700">${t.branchCount} branches / ${t.memberCount} users</td>
         <td class="px-4 py-3">
           <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${t.isActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"}">
@@ -49,6 +71,7 @@ function renderTenants() {
           </span>
         </td>
         <td class="px-4 py-3 space-x-2 whitespace-nowrap">
+          <button onclick="openSubscriptionModal('${esc(t.schemaName)}')" class="text-rose-700 hover:underline text-xs font-semibold">+ Token/Days</button>
           <a href="/workspaces/select/${encodeURIComponent(t.schemaName)}/" class="text-blue-600 hover:underline text-xs font-semibold">View</a>
           <button onclick="toggleTenant('${esc(t.schemaName)}')" class="text-slate-700 hover:underline text-xs font-semibold">${t.isActive ? "Disable" : "Enable"}</button>
         </td>
@@ -66,6 +89,26 @@ function renderTenants() {
     sel.value = prev;
   }
   renderBranches();
+}
+
+function renderReleases() {
+  const body = document.getElementById("adminReleasesBody");
+  if (!body) return;
+  const rels = adminData.releases || [];
+  body.innerHTML = rels.length
+    ? rels
+        .map(
+          (r) => `
+      <tr class="hover:bg-slate-50">
+        <td class="px-4 py-3 font-mono font-bold text-slate-900">v${esc(r.versionName)}</td>
+        <td class="px-4 py-3 font-mono text-xs">${r.versionCode}</td>
+        <td class="px-4 py-3 text-xs text-slate-700 whitespace-pre-line">${esc(r.whatsNew || "-")}</td>
+        <td class="px-4 py-3 text-xs text-slate-500">${new Date(r.publishedAt).toLocaleDateString()}</td>
+        <td class="px-4 py-3">${r.isLatest ? '<span class="rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-xs font-bold">Latest</span>' : '<span class="text-xs text-slate-400">Archived</span>'}</td>
+      </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No releases published yet.</td></tr>`;
 }
 
 function renderBranches() {
@@ -162,7 +205,83 @@ async function loadAdminOverview() {
   adminData = await adminFetch("/api/public/admin/overview/");
   renderTenants();
   renderUsers();
+  renderReleases();
 }
+
+window.openSubscriptionModal = async (schemaName) => {
+  const tenant = adminData.tenants.find((t) => t.schemaName === schemaName);
+  const sub = tenant?.subscription;
+  const recentKeysHtml = (tenant?.subscriptionKeys || []).length
+    ? `<div class="mt-2 pt-2 border-t border-slate-200 max-h-28 overflow-y-auto text-[11px] space-y-1">
+        <p class="font-bold text-slate-600 uppercase">Recent Tokens</p>
+        ${tenant.subscriptionKeys
+          .slice(0, 5)
+          .map(
+            (k) =>
+              `<div class="flex justify-between font-mono"><span>${esc(k.keyCode)} (+${k.durationDays}d)</span><span class="${k.isRedeemed ? "text-emerald-700" : "text-amber-700"}">${k.isRedeemed ? "Applied" : "Pending"}</span></div>`
+          )
+          .join("")}
+      </div>`
+    : "";
+
+  const { value: form } = await Swal.fire({
+    title: `Subscription Token (${schemaName})`,
+    html: `
+      <div class="space-y-3 text-left text-sm">
+        <div class="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-xs">
+          <p>Current Status: <b>${esc(sub?.status || "ACTIVE")}</b> • Expires: <b>${esc((sub?.subscriptionEndsAt || "").slice(0, 10))}</b></p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Preset Plan</label>
+            <select id="subPlanPreset" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white"
+              onchange="document.getElementById('subDays').value = this.value === 'Annual' ? 365 : this.value === 'Monthly' ? 30 : document.getElementById('subDays').value;">
+              <option value="Monthly">Monthly (30 days)</option>
+              <option value="Annual">Annual (365 days)</option>
+              <option value="Custom">Custom Days</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Number of Days</label>
+            <input id="subDays" type="number" min="1" max="3650" value="30" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Notes (optional)</label>
+          <input id="subNotes" class="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="e.g. EcoCash receipt #..." />
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="subApplyNow" type="checkbox" checked class="rounded border-slate-300" />
+          <label for="subApplyNow" class="text-xs font-semibold text-slate-700">Apply days immediately (updates tablet on next ping)</label>
+        </div>
+        ${recentKeysHtml}
+      </div>`,
+    showCancelButton: true,
+    confirmButtonColor: "#be123c",
+    confirmButtonText: "Issue Token",
+    preConfirm: () => ({
+      planLabel: document.getElementById("subPlanPreset").value,
+      durationDays: Number(document.getElementById("subDays").value || 30),
+      notes: document.getElementById("subNotes").value,
+      applyNow: document.getElementById("subApplyNow").checked,
+    }),
+  });
+  if (!form) return;
+  try {
+    const res = await adminFetch(`/api/public/admin/tenants/${encodeURIComponent(schemaName)}/subscription-keys/`, {
+      method: "POST",
+      body: JSON.stringify(form),
+    });
+    await Swal.fire({
+      icon: "success",
+      title: `Token: ${res.keyCode}`,
+      html: `<p class="text-sm">+${res.durationDays} days ${res.isRedeemed ? "applied immediately" : "ready for redemption"}.<br/>New expiry: <b>${esc((res.subscription?.subscriptionEndsAt || "").slice(0, 10))}</b></p>`,
+    });
+    await loadAdminOverview();
+  } catch (err) {
+    Swal.fire({ icon: "error", title: "Error", text: err.message });
+  }
+};
 
 window.toggleTenant = async (schema) => {
   try {
@@ -509,6 +628,64 @@ document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
     document.querySelectorAll(".admin-panel").forEach((p) => p.classList.add("hidden"));
     document.getElementById(`admin-tab-${btn.dataset.tab}`).classList.remove("hidden");
   });
+});
+
+document.getElementById("publishReleaseBtn")?.addEventListener("click", async () => {
+  const { value: form } = await Swal.fire({
+    title: "Publish Android APK Release",
+    html: `
+      <div class="space-y-3 text-left text-sm">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Version Name</label>
+            <input id="relVerName" class="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="1.0.23" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Version Code</label>
+            <input id="relVerCode" type="number" min="1" value="23" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">What's New</label>
+          <textarea id="relNotes" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="• New features and bug fixes"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Upload APK File (optional)</label>
+          <input id="relFile" type="file" accept=".apk" class="w-full text-xs text-slate-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Or External APK URL (optional)</label>
+          <input id="relUrl" class="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="https://..." />
+        </div>
+      </div>`,
+    showCancelButton: true,
+    confirmButtonColor: "#be123c",
+    preConfirm: () => {
+      const fd = new FormData();
+      fd.append("versionName", document.getElementById("relVerName").value);
+      fd.append("versionCode", document.getElementById("relVerCode").value);
+      fd.append("whatsNew", document.getElementById("relNotes").value);
+      fd.append("downloadUrl", document.getElementById("relUrl").value);
+      fd.append("isLatest", "true");
+      const f = document.getElementById("relFile").files?.[0];
+      if (f) fd.append("apkFile", f);
+      return fd;
+    },
+  });
+  if (!form) return;
+  try {
+    const res = await fetch("/api/public/admin/releases/", {
+      method: "POST",
+      headers: { "X-CSRFToken": window.FRESHSTOCK_CSRF, "X-Requested-With": "XMLHttpRequest" },
+      body: form,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to publish release");
+    await Swal.fire({ icon: "success", title: `Published v${data.versionName}`, timer: 1500, showConfirmButton: false });
+    await loadAdminOverview();
+  } catch (err) {
+    Swal.fire({ icon: "error", title: "Error", text: err.message });
+  }
 });
 
 document.getElementById("adminTenantSelect").addEventListener("change", renderBranches);

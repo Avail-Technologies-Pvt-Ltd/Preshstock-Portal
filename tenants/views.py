@@ -1,16 +1,22 @@
 import json
+import os
 import re
+import secrets
+from datetime import timedelta
 from functools import wraps
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
-from django.http import HttpResponseForbidden, JsonResponse
+from django.db import transaction
+from django.http import FileResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods
 from django_tenants.utils import schema_context
-from .models import Company, Domain, TenantMembership
+from .models import AppRelease, Company, Domain, SubscriptionKey, TenantMembership
 
 
 _IPV4_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
@@ -45,7 +51,152 @@ def generate_tenant_sso_token(user: User, tenant_schema: str) -> str:
 
 
 def landing_page(request):
-    return render(request, "tenants/landing.html")
+    releases = list(AppRelease.objects.all()[:10])
+    latest_release = next((r for r in releases if r.is_latest), releases[0] if releases else None)
+    static_apk = os.path.join(settings.BASE_DIR, "static", "downloads", "freshstock-pos-latest.apk")
+    has_apk = bool(
+        (latest_release and (latest_release.apk_file or latest_release.download_url))
+        or os.path.exists(static_apk)
+    )
+    return render(
+        request,
+        "tenants/landing.html",
+        {
+            "releases": releases,
+            "latest_release": latest_release,
+            "has_apk": has_apk,
+        },
+    )
+
+
+def download_apk_view(request):
+    latest = AppRelease.objects.filter(is_latest=True).first() or AppRelease.objects.first()
+    if latest and latest.apk_file:
+        fname = f"FreshStock-POS-v{latest.version_name}.apk"
+        return FileResponse(latest.apk_file.open("rb"), as_attachment=True, filename=fname)
+    if latest and latest.download_url:
+        return redirect(latest.download_url)
+
+    static_apk = os.path.join(settings.BASE_DIR, "static", "downloads", "freshstock-pos-latest.apk")
+    if os.path.exists(static_apk):
+        ver = latest.version_name if latest else "latest"
+        return FileResponse(open(static_apk, "rb"), as_attachment=True, filename=f"FreshStock-POS-v{ver}.apk")
+
+    return JsonResponse({"error": "No Android APK release is currently uploaded."}, status=404)
+
+
+def _unique_schema_slug(raw_val: str) -> str:
+    base = re.sub(r"[^a-z0-9_]", "_", str(raw_val or "").strip().lower()).strip("_")
+    base = re.sub(r"_+", "_", base)[:48]
+    if not base or base in ("public", "www", "admin"):
+        base = "butchery"
+    candidate = base
+    suffix = 2
+    while Company.objects.filter(schema_name=candidate).exists():
+        candidate = f"{base[:44]}_{suffix}"
+        suffix += 1
+    return candidate
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def register_pos_api(request):
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON body"}, status=400)
+
+    company_name = str(payload.get("companyName", "")).strip()
+    owner_name = str(payload.get("ownerName", "")).strip()
+    email = str(payload.get("email", "")).strip().lower()
+    username = str(payload.get("username", "")).strip().lower() or email
+    password = str(payload.get("password", ""))
+    branch_code = re.sub(r"[^A-Z0-9_-]", "", str(payload.get("branchCode", "BR01")).strip().upper()) or "BR01"
+    branch_name = str(payload.get("branchName", "Main Branch")).strip() or "Main Branch"
+    currency = str(payload.get("currencyCode", "USD")).strip().upper() or "USD"
+    phone = str(payload.get("phone", "")).strip()
+    tax_number = str(payload.get("taxNumber", "")).strip()
+    terminal_code = re.sub(r"[^A-Z0-9_-]", "", str(payload.get("terminalCode", "T01")).strip().upper()) or "T01"
+    device_name = str(payload.get("deviceName", "Counter Tablet")).strip() or "Counter Tablet"
+
+    if not company_name or not owner_name or not email:
+        return JsonResponse({"error": "companyName, ownerName, and email are required"}, status=400)
+    if len(password) < 4:
+        return JsonResponse({"error": "password must be at least 4 characters"}, status=400)
+
+    raw_slug = str(payload.get("schemaName") or company_name)
+    slug = _unique_schema_slug(raw_slug)
+    trial_end = timezone.now() + timedelta(days=30)
+
+    with transaction.atomic():
+        company = Company.objects.create(
+            schema_name=slug,
+            name=company_name,
+            currency_code=currency[:10],
+            tax_number=tax_number[:64],
+            phone=phone[:64],
+            subscription_ends_at=trial_end,
+            grace_period_days=30,
+        )
+        base_domain = getattr(settings, "TENANT_BASE_DOMAIN", "localhost")
+        host_slug = slug.replace("_", "-")
+        primary_domain = f"{host_slug}.{base_domain}"
+        Domain.objects.create(domain=primary_domain, tenant=company, is_primary=True)
+        if base_domain != "localhost":
+            Domain.objects.get_or_create(domain=f"{host_slug}.localhost", tenant=company, is_primary=False)
+
+        user = User.objects.filter(email__iexact=email).first() or User.objects.filter(username__iexact=email).first()
+        if not user:
+            user = User.objects.create_user(
+                username=email,
+                email=email,
+                password=password,
+                first_name=owner_name,
+            )
+        TenantMembership.objects.get_or_create(user=user, company=company, defaults={"role": "OWNER"})
+
+    raw_token = secrets.token_urlsafe(32)
+    with schema_context(company.schema_name):
+        from companies.models import Branch, TabletStaff, Terminal, hash_token
+
+        branch = Branch.objects.create(code=branch_code[:16], name=branch_name[:200], phone=phone[:40])
+        terminal = Terminal.objects.create(
+            branch=branch,
+            code=terminal_code[:16],
+            device_name=device_name[:120],
+            api_token_hash=hash_token(raw_token),
+            last_seen_at=timezone.now(),
+        )
+        TabletStaff.objects.create(
+            branch=branch,
+            full_name=owner_name[:150],
+            role="OWNER",
+            pin_hash=password[:128],
+            is_active=True,
+        )
+
+    port_suffix = _port_suffix(request)
+    scheme = "https" if request.is_secure() else request.scheme
+    portal_url = f"{scheme}://{primary_domain}{port_suffix}"
+
+    return JsonResponse(
+        {
+            "companyId": str(company.id),
+            "companyName": company.name,
+            "schemaName": company.schema_name,
+            "domain": primary_domain,
+            "portalUrl": portal_url,
+            "currencyCode": company.currency_code,
+            "branchId": str(branch.id),
+            "branchCode": branch.code,
+            "branchName": branch.name,
+            "terminalId": str(terminal.id),
+            "terminalCode": terminal.code,
+            "deviceToken": raw_token,
+            "subscription": company.subscription_snapshot(),
+        },
+        status=201,
+    )
 
 
 @require_http_methods(["GET", "POST"])
@@ -304,8 +455,23 @@ def admin_overview_api(request):
                 "schemaName": comp.schema_name,
                 "name": comp.name,
                 "currencyCode": comp.currency_code,
+                "phone": comp.phone,
                 "isActive": comp.is_active,
                 "domain": _resolve_workspace_domain(request, comp),
+                "subscription": comp.subscription_snapshot(),
+                "subscriptionKeys": [
+                    {
+                        "id": str(k.id),
+                        "keyCode": k.key_code,
+                        "planLabel": k.plan_label,
+                        "durationDays": k.duration_days,
+                        "notes": k.notes,
+                        "isRedeemed": k.is_redeemed,
+                        "redeemedAt": k.redeemed_at.isoformat() if k.redeemed_at else None,
+                        "createdAt": k.created_at.isoformat(),
+                    }
+                    for k in comp.subscription_keys.all()[:15]
+                ],
                 "branchCount": len(branches),
                 "terminalCount": len(terminals),
                 "memberCount": len(memberships_by_company.get(comp.id, [])),
@@ -339,7 +505,21 @@ def admin_overview_api(request):
         for u in users
     ]
 
-    return JsonResponse({"tenants": tenant_rows, "users": user_rows})
+    releases = [
+        {
+            "id": str(r.id),
+            "versionName": r.version_name,
+            "versionCode": r.version_code,
+            "whatsNew": r.whats_new,
+            "hasApkFile": bool(r.apk_file),
+            "downloadUrl": r.download_url,
+            "isLatest": r.is_latest,
+            "publishedAt": r.published_at.isoformat(),
+        }
+        for r in AppRelease.objects.all()[:20]
+    ]
+
+    return JsonResponse({"tenants": tenant_rows, "users": user_rows, "releases": releases})
 
 
 @_superuser_api_required
@@ -546,4 +726,98 @@ def admin_upsert_membership_api(request, user_id: int):
             "role": membership.role,
             "branchCode": membership.branch_code,
         }
+    )
+
+
+@_superuser_api_required
+@require_http_methods(["POST"])
+def admin_issue_subscription_key_api(request, schema_name: str):
+    comp = Company.objects.exclude(schema_name="public").filter(schema_name=schema_name).first()
+    if not comp:
+        return JsonResponse({"error": "Tenant not found"}, status=404)
+
+    payload = json.loads(request.body.decode("utf-8") or "{}")
+    try:
+        duration_days = int(payload.get("durationDays", 30))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "durationDays must be a valid integer"}, status=400)
+    if duration_days < 1 or duration_days > 3650:
+        return JsonResponse({"error": "durationDays must be between 1 and 3650"}, status=400)
+
+    plan_label = str(payload.get("planLabel") or ("Annual" if duration_days >= 360 else "Monthly")).strip()[:64]
+    notes = str(payload.get("notes", "")).strip()[:255]
+    apply_now = bool(payload.get("applyNow", True))
+
+    with transaction.atomic():
+        key = SubscriptionKey.objects.create(
+            company=comp,
+            plan_label=plan_label,
+            duration_days=duration_days,
+            notes=notes,
+            is_redeemed=apply_now,
+            redeemed_at=timezone.now() if apply_now else None,
+            created_by=request.user,
+        )
+        if apply_now:
+            comp.apply_subscription_days(duration_days)
+
+    return JsonResponse(
+        {
+            "id": str(key.id),
+            "keyCode": key.key_code,
+            "planLabel": key.plan_label,
+            "durationDays": key.duration_days,
+            "isRedeemed": key.is_redeemed,
+            "subscription": comp.subscription_snapshot(),
+        },
+        status=201,
+    )
+
+
+@_superuser_api_required
+@require_http_methods(["POST"])
+def admin_publish_release_api(request):
+    if request.content_type and "multipart/form-data" in request.content_type:
+        version_name = str(request.POST.get("versionName", "")).strip()
+        raw_code = request.POST.get("versionCode", "1")
+        whats_new = str(request.POST.get("whatsNew", "")).strip()
+        download_url = str(request.POST.get("downloadUrl", "")).strip()
+        is_latest = str(request.POST.get("isLatest", "true")).lower() in ("true", "1", "yes", "on")
+        apk_file = request.FILES.get("apkFile")
+    else:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+        version_name = str(payload.get("versionName", "")).strip()
+        raw_code = payload.get("versionCode", 1)
+        whats_new = str(payload.get("whatsNew", "")).strip()
+        download_url = str(payload.get("downloadUrl", "")).strip()
+        is_latest = bool(payload.get("isLatest", True))
+        apk_file = None
+
+    if not version_name:
+        return JsonResponse({"error": "versionName is required (e.g. 1.0.23)"}, status=400)
+    try:
+        version_code = max(1, int(raw_code))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "versionCode must be an integer"}, status=400)
+
+    with transaction.atomic():
+        if is_latest:
+            AppRelease.objects.filter(is_latest=True).update(is_latest=False)
+        rel = AppRelease.objects.create(
+            version_name=version_name[:32],
+            version_code=version_code,
+            whats_new=whats_new,
+            apk_file=apk_file,
+            download_url=download_url[:500],
+            is_latest=is_latest,
+        )
+
+    return JsonResponse(
+        {
+            "id": str(rel.id),
+            "versionName": rel.version_name,
+            "versionCode": rel.version_code,
+            "isLatest": rel.is_latest,
+        },
+        status=201,
     )

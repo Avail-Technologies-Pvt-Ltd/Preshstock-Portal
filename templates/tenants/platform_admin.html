@@ -49,12 +49,16 @@
       class="admin-tab-btn shrink-0 min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700">
       User Accounts Management
     </button>
+    <button data-tab="releases"
+      class="admin-tab-btn shrink-0 min-h-[42px] px-4 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-200 text-slate-700">
+      App Releases (APK)
+    </button>
   </div>
 
   <!-- Tab 1: Tenants -->
   <section id="admin-tab-tenants" class="admin-panel space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <p class="text-xs sm:text-sm text-slate-600">Provision isolated tenant schemas, configure currency, and control workspace access.</p>
+      <p class="text-xs sm:text-sm text-slate-600">Provision isolated tenant schemas, configure currency, and manage 30-day/annual subscription tokens.</p>
       <button id="addTenantBtn" type="button"
         class="min-h-[42px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
         + Add Tenant
@@ -68,7 +72,7 @@
               <th class="px-4 py-3">Company</th>
               <th class="px-4 py-3">Schema</th>
               <th class="px-4 py-3">Domain</th>
-              <th class="px-4 py-3">Currency</th>
+              <th class="px-4 py-3">Subscription</th>
               <th class="px-4 py-3">Branches / Users</th>
               <th class="px-4 py-3">Status</th>
               <th class="px-4 py-3">Actions</th>
@@ -161,6 +165,33 @@
       </div>
     </div>
   </section>
+
+  <!-- Tab 4: App Releases (APK) -->
+  <section id="admin-tab-releases" class="admin-panel hidden space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-xs sm:text-sm text-slate-600">Publish Android POS APK versions and What's New changelogs shown on the landing page.</p>
+      <button id="publishReleaseBtn" type="button"
+        class="min-h-[42px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
+        + Publish APK / Version
+      </button>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Version</th>
+              <th class="px-4 py-3">Code</th>
+              <th class="px-4 py-3">What's New</th>
+              <th class="px-4 py-3">Published</th>
+              <th class="px-4 py-3">Flag</th>
+            </tr>
+          </thead>
+          <tbody id="adminReleasesBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </main>
 {% endblock %}
 
@@ -169,5 +200,5 @@
 window.FRESHSTOCK_CSRF = "{{ csrf_token }}";
 window.FRESHSTOCK_PORT_SUFFIX = "{{ port_suffix|default:'' }}";
 </script>
-<script src="{% static 'js/platform_admin.js' %}?v=1.0.22"></script>
+<script src="{% static 'js/platform_admin.js' %}?v=1.0.23"></script>
 {% endblock %}

@@ -3,12 +3,14 @@ from datetime import date, datetime, timezone as dt_timezone
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
+from django_tenants.utils import schema_context
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from catalog.models import Category, Product
 from companies.models import PairingCode, TabletStaff, Terminal, hash_token
+from tenants.models import Company, SubscriptionKey
 from .authentication import TerminalTokenAuthentication
 from .models import BranchStockValuation, DailySalesSummary, ShiftSummary, SyncedExpense, SyncedSaleTransaction
 
@@ -58,6 +60,7 @@ class PairTerminalView(APIView):
                 "terminalId": str(terminal.id),
                 "terminalCode": terminal.code,
                 "deviceToken": raw_token,
+                "subscription": tenant.subscription_snapshot() if tenant else None,
             }
         )
 
@@ -183,6 +186,10 @@ class SyncCatalogDeltaView(APIView):
 
     def get(self, request):
         tenant = getattr(request, "tenant", None)
+        terminal: Terminal = request.auth
+        terminal.last_seen_at = timezone.now()
+        terminal.save(update_fields=["last_seen_at"])
+
         since_ms = int(request.query_params.get("since", "0"))
         since_dt = datetime.fromtimestamp(since_ms / 1000.0, tz=dt_timezone.utc)
 
@@ -194,6 +201,7 @@ class SyncCatalogDeltaView(APIView):
             {
                 "serverTimeMs": int(timezone.now().timestamp() * 1000),
                 "companyId": str(tenant.id) if tenant else "",
+                "subscription": tenant.subscription_snapshot() if tenant else None,
                 "categories": [
                     {
                         "id": str(c.id),
@@ -333,3 +341,70 @@ class SyncTransactionsView(APIView):
                 "branchId": str(terminal.branch_id),
             }
         )
+
+
+class SyncSubscriptionView(APIView):
+    authentication_classes = [TerminalTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        terminal: Terminal = request.auth
+        terminal.last_seen_at = timezone.now()
+        terminal.save(update_fields=["last_seen_at"])
+        tenant = getattr(request, "tenant", None)
+        if not tenant:
+            return Response({"error": "Tenant not found"}, status=status.HTTP_404_NOT_FOUND)
+        with schema_context("public"):
+            fresh_company = Company.objects.filter(id=tenant.id).first() or tenant
+        return Response(
+            {
+                "companyId": str(fresh_company.id),
+                "companyName": fresh_company.name,
+                "schemaName": fresh_company.schema_name,
+                "subscription": fresh_company.subscription_snapshot(),
+            }
+        )
+
+
+class RedeemSubscriptionKeyView(APIView):
+    authentication_classes = [TerminalTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        terminal: Terminal = request.auth
+        terminal.last_seen_at = timezone.now()
+        terminal.save(update_fields=["last_seen_at"])
+        tenant = getattr(request, "tenant", None)
+        if not tenant:
+            return Response({"error": "Tenant not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        raw_key = str(request.data.get("keyCode", "")).strip().upper()
+        if not raw_key:
+            return Response({"error": "keyCode is required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        with schema_context("public"):
+            with transaction.atomic():
+                key = (
+                    SubscriptionKey.objects.select_for_update()
+                    .filter(company_id=tenant.id, key_code=raw_key)
+                    .first()
+                )
+                if not key:
+                    return Response({"error": "Invalid subscription key for this tenant"}, status=status.HTTP_404_NOT_FOUND)
+                if key.is_redeemed:
+                    return Response({"error": "This subscription key has already been redeemed"}, status=status.HTTP_400_BAD_REQUEST)
+
+                comp = Company.objects.get(id=tenant.id)
+                comp.apply_subscription_days(key.duration_days)
+                key.is_redeemed = True
+                key.redeemed_at = timezone.now()
+                key.save(update_fields=["is_redeemed", "redeemed_at"])
+
+                return Response(
+                    {
+                        "keyCode": key.key_code,
+                        "planLabel": key.plan_label,
+                        "appliedDays": key.duration_days,
+                        "subscription": comp.subscription_snapshot(),
+                    }
+                )

@@ -1,10 +1,10 @@
-from datetime import date
+from datetime import date, timedelta
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from django_tenants.utils import schema_context
-from tenants.models import Company, Domain, TenantMembership
+from tenants.models import AppRelease, Company, Domain, TenantMembership
 
 
 class Command(BaseCommand):
@@ -52,12 +52,28 @@ class Command(BaseCommand):
             token="savannah-sv01-token",
             seed_sales=False,
         )
+        if not AppRelease.objects.exists():
+            AppRelease.objects.create(
+                version_name="1.0.23",
+                version_code=23,
+                whats_new="• Automatic FreshStock Cloud tenant onboarding with 30-day trial\n• Subscription status tracker, Portal key sync & 1-month grace period\n• Improved Meat Profit & shrinkage reporting across counter POS & Portal",
+                is_latest=True,
+            )
         self.stdout.write(self.style.SUCCESS("Public and demo django-tenants workspaces verified."))
 
     def _ensure_demo_tenant(self, schema_name, name, email, full_name, branches, token, seed_sales):
         company = Company.objects.filter(schema_name=schema_name).first()
         if not company:
-            company = Company.objects.create(schema_name=schema_name, name=name, currency_code="USD")
+            company = Company.objects.create(
+                schema_name=schema_name,
+                name=name,
+                currency_code="USD",
+                subscription_ends_at=timezone.now() + timedelta(days=30),
+                grace_period_days=30,
+            )
+        elif not company.subscription_ends_at:
+            company.subscription_ends_at = timezone.now() + timedelta(days=30)
+            company.save(update_fields=["subscription_ends_at", "updated_at"])
 
         base_domain = getattr(settings, "TENANT_BASE_DOMAIN", "localhost")
         Domain.objects.get_or_create(
