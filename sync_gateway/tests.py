@@ -242,3 +242,6 @@ class FreshStockTenantTests(FastTenantTestCase):
         unauth_res = unauth_client.get("/api/portal/overview/")
         self.assertEqual(unauth_res.status_code, 401)
         self.assertEqual(unauth_res["Content-Type"], "application/json")
+
+        bad_branch_res = client.get("/api/portal/overview/?branchId=invalid-uuid")
+        self.assertEqual(bad_branch_res.status_code, 400)

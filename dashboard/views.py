@@ -1,7 +1,11 @@
 import json
+import logging
+import uuid
 from collections import defaultdict
 from datetime import timedelta
 from functools import wraps
+
+logger = logging.getLogger(__name__)
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -97,10 +101,19 @@ def home_view(request):
     )
 
 
+def _safe_int(val, default: int = 0) -> int:
+    if val is None or val == "":
+        return default
+    try:
+        return int(round(float(val)))
+    except (TypeError, ValueError):
+        return default
+
+
 def _effective_net_profit_cents(summary: DailySalesSummary) -> int:
     if summary.net_profit_cents is not None:
-        return int(summary.net_profit_cents)
-    return int(summary.gross_profit_cents) - int(summary.shrinkage_loss_cents)
+        return _safe_int(summary.net_profit_cents)
+    return _safe_int(summary.gross_profit_cents) - _safe_int(summary.shrinkage_loss_cents)
 
 
 def _margin_pct(profit_cents: int, sales_cents: int) -> float:
@@ -122,12 +135,25 @@ def _api_login_required(view_func):
 @_api_login_required
 @require_GET
 def portal_overview_api(request):
+    try:
+        return _portal_overview_impl(request)
+    except Exception as exc:
+        logger.exception("portal_overview_api failed for host=%s", request.get_host())
+        return JsonResponse({"error": f"Overview error ({type(exc).__name__}): {exc}"}, status=500)
+
+
+def _portal_overview_impl(request):
     membership = _membership_for(request)
     if not membership:
         return JsonResponse({"error": "No membership for this tenant"}, status=403)
 
     company = getattr(request, "tenant", None)
     requested_branch = request.GET.get("branchId") or None
+    if requested_branch:
+        try:
+            uuid.UUID(str(requested_branch))
+        except (ValueError, TypeError):
+            return JsonResponse({"error": "Invalid branchId"}, status=400)
     try:
         days = max(0, min(int(request.GET.get("days", "30")), 3650))
     except (TypeError, ValueError):
@@ -158,14 +184,14 @@ def portal_overview_api(request):
     summaries_list = list(summaries_qs)
     valuations_list = list(valuations_qs)
 
-    net_sales = sum(s.net_sales_cents for s in summaries_list)
-    fifo_cogs = sum(s.fifo_cogs_cents for s in summaries_list)
-    gross_profit = sum(s.gross_profit_cents for s in summaries_list)
-    shrinkage_loss = sum(s.shrinkage_loss_cents for s in summaries_list)
-    customer_returns = sum(s.customer_returns_cents for s in summaries_list)
+    net_sales = sum(_safe_int(s.net_sales_cents) for s in summaries_list)
+    fifo_cogs = sum(_safe_int(s.fifo_cogs_cents) for s in summaries_list)
+    gross_profit = sum(_safe_int(s.gross_profit_cents) for s in summaries_list)
+    shrinkage_loss = sum(_safe_int(s.shrinkage_loss_cents) for s in summaries_list)
+    customer_returns = sum(_safe_int(s.customer_returns_cents) for s in summaries_list)
     net_profit = sum(_effective_net_profit_cents(s) for s in summaries_list)
-    stock_cost = sum(v.stock_cost_value for v in valuations_list)
-    stock_retail = sum(v.stock_retail_value for v in valuations_list)
+    stock_cost = sum(_safe_int(v.stock_cost_value) for v in valuations_list)
+    stock_retail = sum(_safe_int(v.stock_retail_value) for v in valuations_list)
 
     trend_buckets = defaultdict(
         lambda: {
@@ -195,33 +221,37 @@ def portal_overview_api(request):
         s_net_profit = _effective_net_profit_cents(s)
         day_key = s.business_date.isoformat()
         tb = trend_buckets[day_key]
-        tb["netSalesCents"] += s.net_sales_cents
-        tb["batchCostCents"] += s.fifo_cogs_cents
-        tb["grossProfitCents"] += s.gross_profit_cents
-        tb["shrinkageLossCents"] += s.shrinkage_loss_cents
+        tb["netSalesCents"] += _safe_int(s.net_sales_cents)
+        tb["batchCostCents"] += _safe_int(s.fifo_cogs_cents)
+        tb["grossProfitCents"] += _safe_int(s.gross_profit_cents)
+        tb["shrinkageLossCents"] += _safe_int(s.shrinkage_loss_cents)
         tb["netProfitCents"] += s_net_profit
-        tb["txCount"] += s.transaction_count
+        tb["txCount"] += _safe_int(s.transaction_count)
 
         bb = branch_buckets[s.branch.code]
         bb["branchName"] = s.branch.name
-        bb["netSalesCents"] += s.net_sales_cents
-        bb["batchCostCents"] += s.fifo_cogs_cents
-        bb["shrinkageLossCents"] += s.shrinkage_loss_cents
+        bb["netSalesCents"] += _safe_int(s.net_sales_cents)
+        bb["batchCostCents"] += _safe_int(s.fifo_cogs_cents)
+        bb["shrinkageLossCents"] += _safe_int(s.shrinkage_loss_cents)
         bb["netProfitCents"] += s_net_profit
-        bb["txCount"] += s.transaction_count
+        bb["txCount"] += _safe_int(s.transaction_count)
 
         for entry in (s.category_breakdown or []):
             if not isinstance(entry, dict):
                 continue
             cat_name = str(entry.get("category") or "Uncategorized")
             cb = category_buckets[cat_name]
-            c_sales = int(entry.get("salesCents") or 0)
-            c_cost = int(entry.get("costCents") or 0)
-            c_profit = int(entry.get("profitCents") if entry.get("profitCents") is not None else (c_sales - c_cost if c_cost else 0))
+            c_sales = _safe_int(entry.get("salesCents"))
+            c_cost = _safe_int(entry.get("costCents"))
+            c_profit = (
+                _safe_int(entry.get("profitCents"))
+                if entry.get("profitCents") not in (None, "")
+                else (c_sales - c_cost if c_cost else 0)
+            )
             cb["salesCents"] += c_sales
             cb["costCents"] += c_cost
             cb["profitCents"] += c_profit
-            cb["qtyBaseMilli"] += int(entry.get("qtyBaseMilli") or 0)
+            cb["qtyBaseMilli"] += _safe_int(entry.get("qtyBaseMilli"))
             if entry.get("uom"):
                 cb["uom"] = str(entry["uom"])
 
