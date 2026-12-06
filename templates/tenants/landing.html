@@ -1,22 +1,25 @@
 {% extends "base.html" %}
-{% block title %}FreshStock — Offline-First Butchery POS &amp; Cloud Sync Hub{% endblock %}
+{% load static %}
+{% block title %}FreshStock | Offline-First Butchery POS &amp; Cloud Sync Hub{% endblock %}
 {% block content %}
 <div class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
   <!-- Sticky Top Nav -->
   <header class="sticky top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800 text-white">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <a href="/" class="flex items-center gap-2.5 min-w-0">
-        <span class="w-3.5 h-3.5 rounded-full bg-rose-600 shrink-0 ring-4 ring-rose-600/20"></span>
-        <span class="font-bold text-base sm:text-lg tracking-tight truncate">FreshStock</span>
-        <span class="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
-          POS + Cloud
-        </span>
+      <a href="/" class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-[#FAF7F2] p-0.5 border border-slate-700/60 overflow-hidden shrink-0 shadow-sm">
+          <img src="{% static 'img/freshstock-logo.jpg' %}" alt="FreshStock Logo" class="w-full h-full object-cover rounded-[10px]" />
+        </div>
+        <div class="min-w-0">
+          <span class="font-bold text-base sm:text-lg tracking-tight block leading-tight truncate">FreshStock</span>
+          <span class="text-[11px] text-slate-400 block leading-tight truncate">Butchery POS &amp; Cloud</span>
+        </div>
       </a>
 
       <nav class="hidden md:flex items-center gap-6 text-sm text-slate-300">
         <a href="#features" class="hover:text-white transition">Features</a>
         <a href="#workflow" class="hover:text-white transition">How It Works</a>
-        <a href="#demo" class="hover:text-white transition">Live Demo</a>
+        <a href="#pricing" class="hover:text-white transition">Pricing</a>
       </nav>
 
       <div class="flex items-center gap-2.5 shrink-0">
@@ -49,7 +52,7 @@
         </h1>
 
         <p class="text-sm sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
-          FreshStock connects offline-first Android counter tablets with a multi-branch cloud hub. Track weighted cuts, receive supplier batches, print thermal receipts, and monitor real gross profit across every branch—even from your phone.
+          FreshStock connects offline-first Android counter tablets with a multi-branch cloud hub. Track weighted cuts, receive supplier batches, print thermal receipts, and monitor real gross profit across every branch right from your phone.
         </p>
 
         <div class="flex flex-col sm:flex-row gap-3 pt-1">
@@ -64,9 +67,9 @@
             Sign In to Portal &rarr;
           </a>
           {% endif %}
-          <a href="#demo"
+          <a href="#pricing"
             class="min-h-[48px] inline-flex items-center justify-center rounded-xl border border-slate-600 bg-slate-900/60 hover:bg-slate-800 px-6 py-3 text-sm sm:text-base font-semibold text-slate-100 transition">
-            Explore Demo Accounts
+            View Pricing
           </a>
         </div>
 
@@ -89,12 +92,17 @@
       <!-- Product Preview Snapshot Card -->
       <div class="lg:col-span-5">
         <div class="rounded-2xl bg-slate-900/90 border border-slate-700/80 p-5 shadow-2xl space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-            <div>
-              <p class="text-xs text-slate-400 uppercase tracking-wider">Live Branch Sync Snapshot</p>
-              <p class="font-bold text-white text-sm sm:text-base">Prime Cuts Butchery Ltd • BR01</p>
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3 gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-11 h-11 rounded-xl bg-[#FAF7F2] p-0.5 shrink-0 overflow-hidden">
+                <img src="{% static 'img/freshstock-logo.jpg' %}" alt="FreshStock Logo" class="w-full h-full object-cover rounded-[10px]" />
+              </div>
+              <div class="min-w-0">
+                <p class="text-[11px] text-slate-400 uppercase tracking-wider">Live Branch Sync Snapshot</p>
+                <p class="font-bold text-white text-sm sm:text-base truncate">Main Butchery Branch</p>
+              </div>
             </div>
-            <span class="rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1 text-[11px] font-semibold">
+            <span class="rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1 text-[11px] font-semibold shrink-0">
               Synced
             </span>
           </div>
@@ -111,12 +119,12 @@
           </div>
 
           <div class="rounded-xl bg-slate-800/60 border border-slate-700/60 p-3.5 space-y-2 text-xs">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <span class="text-slate-300 font-medium">Beef T-Bone Steak</span>
               <span class="font-mono text-emerald-300">42.500 kg (2 batches)</span>
             </div>
-            <div class="flex items-center justify-between text-slate-400">
-              <span>Tenders Supported</span>
+            <div class="flex items-center justify-between gap-2 text-slate-400">
+              <span>Combined Tenders</span>
               <span>[USD, Cash] • [ZiG, EcoCash] • Swipe</span>
             </div>
           </div>
@@ -153,7 +161,7 @@
         <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center font-bold text-sm">KG</div>
         <h3 class="font-bold text-slate-900 text-base sm:text-lg">Weighed Cuts &amp; Smart UoM</h3>
         <p class="text-sm text-slate-600 leading-relaxed">
-          Type either mass (KGS, G, LBS, Cartons) or the dollar amount a customer wants to spend—FreshStock instantly converts exact grams and totals.
+          Type either mass (KGS, G, LBS, Cartons) or the dollar amount a customer wants to spend. FreshStock instantly converts exact grams and totals.
         </p>
       </div>
 
@@ -169,7 +177,7 @@
         <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold text-sm">DB</div>
         <h3 class="font-bold text-slate-900 text-base sm:text-lg">Offline-First &amp; Local Backups</h3>
         <p class="text-sm text-slate-600 leading-relaxed">
-          Tablets store every receipt, invoice, and stock adjustment locally in encrypted-ready Room SQLite with automatic pre-upgrade snapshots and one-tap local backups.
+          Tablets store every receipt, invoice, and stock adjustment locally in Room SQLite with automatic pre-upgrade snapshots and one-tap local backups.
         </p>
       </div>
 
@@ -177,7 +185,7 @@
         <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-800 flex items-center justify-center font-bold text-sm">ESC</div>
         <h3 class="font-bold text-slate-900 text-base sm:text-lg">Thermal Printing &amp; Stock Control</h3>
         <p class="text-sm text-slate-600 leading-relaxed">
-          Print 58mm/80mm receipts, shelf barcode labels, stock sheets, and reorder slips over Bluetooth, USB OTG, or LAN TCP—plus manage adjustments, transfers, and expiry.
+          Print 58mm/80mm receipts, shelf barcode labels, stock sheets, and reorder slips over Bluetooth, USB OTG, or LAN TCP, plus manage adjustments, transfers, and expiry.
         </p>
       </div>
 
@@ -208,7 +216,7 @@
         <div class="rounded-2xl bg-slate-50 border border-slate-200 p-5 space-y-2">
           <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-rose-700 text-white text-xs font-bold">2</span>
           <h3 class="font-bold text-slate-900">Fast Role-Secured POS</h3>
-          <p class="text-sm text-slate-600">Cashiers open directly to the counter without seeing staff lists; Owners, SysAdmins, and Managers control prices, users, and stock adjustments.</p>
+          <p class="text-sm text-slate-600">Cashiers open directly to the counter without seeing staff lists. Owners, SysAdmins, and Managers control prices, users, and stock adjustments.</p>
         </div>
         <div class="rounded-2xl bg-slate-50 border border-slate-200 p-5 space-y-2">
           <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold">3</span>
@@ -219,30 +227,124 @@
     </div>
   </section>
 
-  <!-- Demo / Access CTA -->
-  <section id="demo" class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 w-full">
-    <div class="rounded-2xl bg-slate-900 text-white p-6 sm:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 shadow-xl">
-      <div class="space-y-2 max-w-xl">
-        <p class="text-xs font-bold uppercase tracking-wider text-rose-400">Try FreshStock Live</p>
-        <h2 class="text-2xl sm:text-3xl font-extrabold">Ready to Explore a Multi-Branch Workspace?</h2>
-        <p class="text-sm text-slate-300">
-          Sign in to the demo workspaces to test branch filtering, catalog sync, and tablet pairing codes—or create your own isolated company tenant in seconds.
-        </p>
-        <div class="pt-2 text-xs text-slate-300 space-y-1">
-          <p><span class="font-semibold text-white">Prime Cuts Butchery (2 branches):</span> <code class="bg-slate-800 px-1.5 py-0.5 rounded">owner@primecuts.com</code> / <code class="bg-slate-800 px-1.5 py-0.5 rounded">demo1234</code></p>
-          <p><span class="font-semibold text-white">Savannah Fresh Meats (1 branch):</span> <code class="bg-slate-800 px-1.5 py-0.5 rounded">owner@savannahmeats.com</code> / <code class="bg-slate-800 px-1.5 py-0.5 rounded">demo1234</code></p>
+  <!-- Pricing Section -->
+  <section id="pricing" class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 w-full">
+    <div class="text-center max-w-2xl mx-auto space-y-3 mb-8 sm:mb-10">
+      <p class="text-xs font-bold uppercase tracking-wider text-rose-700">Simple, Transparent Pricing</p>
+      <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">Start Offline. Add Online Access Anytime.</h2>
+      <p class="text-sm sm:text-base text-slate-600">
+        Pay monthly with zero lock-in, or switch to annual billing and get <span class="font-semibold text-emerald-700">2 months free</span>.
+      </p>
+
+      <!-- Billing Cycle Toggle -->
+      <div class="inline-flex items-center rounded-xl bg-slate-200/80 p-1 mt-2">
+        <button id="billMonthlyBtn" type="button"
+          class="min-h-[40px] rounded-lg px-4 py-1.5 text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition">
+          Monthly Billing
+        </button>
+        <button id="billAnnualBtn" type="button"
+          class="min-h-[40px] rounded-lg px-4 py-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition">
+          Annual (2 Months Free)
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+      <!-- Plan 1: Counter POS -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm flex flex-col justify-between space-y-6">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="rounded-full bg-slate-100 text-slate-800 px-3 py-1 text-xs font-bold">Counter POS</span>
+            <span class="text-xs font-medium text-slate-500">Per Tablet Terminal</span>
+          </div>
+
+          <div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="posPriceValue" class="text-4xl font-extrabold text-slate-900">$20</span>
+              <span id="posPricePeriod" class="text-sm font-medium text-slate-500">/ month</span>
+            </div>
+            <p id="posPriceSub" class="text-xs text-emerald-700 font-semibold mt-1">
+              Or $200 / year on annual billing (2 months free, save $40)
+            </p>
+          </div>
+
+          <p class="text-sm text-slate-600">
+            Full offline-first Android counter app for selling, weighing, FIFO batch tracking, and thermal receipt printing without internet.
+          </p>
+
+          <ul class="space-y-2.5 text-sm text-slate-700 pt-2 border-t border-slate-100">
+            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>Unlimited offline sales, supplier invoices &amp; FIFO batches</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>Weighted cuts (KG, G, LBS, cartons) &amp; combined tenders</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>58mm / 80mm ESC/POS receipts &amp; barcode labels</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>Role-based logins (Owner, SysAdmin, Manager, Supervisor, Teller)</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">&#10003;</span><span>Local encrypted-ready backups &amp; profit reports</span></li>
+          </ul>
         </div>
+
+        <a href="{% if request.user.is_authenticated %}{% url 'workspaces_list' %}{% else %}{% url 'public_login' %}{% endif %}"
+          class="min-h-[46px] inline-flex items-center justify-center w-full rounded-xl border border-slate-300 hover:bg-slate-900 hover:text-white hover:border-slate-900 text-slate-900 font-semibold text-sm transition">
+          Get Started with Counter POS
+        </a>
       </div>
 
+      <!-- Plan 2: Counter POS + Online Cloud Access -->
+      <div class="bg-slate-900 text-white rounded-2xl border-2 border-rose-600 p-6 sm:p-8 shadow-xl flex flex-col justify-between space-y-6 relative">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="rounded-full bg-rose-600 text-white px-3 py-1 text-xs font-bold">Counter POS + Online Access</span>
+            <span class="rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1 text-[11px] font-semibold">+$10/mo Add-On</span>
+          </div>
+
+          <div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="bundlePriceValue" class="text-4xl font-extrabold text-white">$30</span>
+              <span id="bundlePricePeriod" class="text-sm font-medium text-slate-300">/ month</span>
+            </div>
+            <p id="bundlePriceSub" class="text-xs text-emerald-300 font-semibold mt-1">
+              $20/mo POS + $10/mo Online Hub (or $300 / year, 2 months free, save $60)
+            </p>
+          </div>
+
+          <p class="text-sm text-slate-300">
+            Everything in Counter POS, plus your dedicated <code class="text-xs bg-slate-800 px-1.5 py-0.5 rounded text-rose-300">company.freshstock.co.zw</code> cloud portal and multi-branch sync.
+          </p>
+
+          <ul class="space-y-2.5 text-sm text-slate-200 pt-2 border-t border-slate-800">
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Everything included in Counter POS ($20/mo base)</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Live branch daily sales, FIFO COGS &amp; profit dashboard</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Real-time stock valuation &amp; low-stock monitoring from mobile</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Push product &amp; price changes down to all branch tablets</span></li>
+            <li class="flex items-start gap-2"><span class="text-emerald-400 font-bold">&#10003;</span><span>Instant 6-digit terminal pairing &amp; isolated tenant database</span></li>
+          </ul>
+        </div>
+
+        <a href="{% if request.user.is_authenticated %}{% url 'workspaces_list' %}{% else %}{% url 'public_login' %}{% endif %}"
+          class="min-h-[46px] inline-flex items-center justify-center w-full rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm shadow-lg shadow-rose-950/50 transition">
+          Launch POS + Online Workspace &rarr;
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom CTA -->
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 pb-12 sm:pb-16 w-full">
+    <div class="rounded-2xl bg-gradient-to-r from-slate-900 to-rose-950 text-white p-6 sm:p-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-xl border border-slate-800">
+      <div class="space-y-2 max-w-xl">
+        <p class="text-xs font-bold uppercase tracking-wider text-rose-400">Ready When Your Shop Is</p>
+        <h2 class="text-2xl sm:text-3xl font-extrabold">Run Every Counter Tightly with FreshStock</h2>
+        <p class="text-sm text-slate-300">
+          Start with offline Android counter terminals at $20/month and add live cloud sync whenever you need remote branch visibility.
+        </p>
+      </div>
       <div class="flex flex-col sm:flex-row gap-3 shrink-0">
         {% if request.user.is_authenticated %}
         <a href="{% url 'workspaces_list' %}"
-          class="min-h-[48px] inline-flex items-center justify-center rounded-xl bg-rose-600 hover:bg-rose-500 px-6 py-3 text-sm font-semibold text-white transition">
-          Go to Workspaces &rarr;
+          class="min-h-[48px] inline-flex items-center justify-center rounded-xl bg-white text-slate-900 hover:bg-slate-100 px-6 py-3 text-sm font-bold transition">
+          Open Workspaces &rarr;
         </a>
         {% else %}
         <a href="{% url 'public_login' %}"
-          class="min-h-[48px] inline-flex items-center justify-center rounded-xl bg-rose-600 hover:bg-rose-500 px-6 py-3 text-sm font-semibold text-white transition">
+          class="min-h-[48px] inline-flex items-center justify-center rounded-xl bg-white text-slate-900 hover:bg-slate-100 px-6 py-3 text-sm font-bold transition">
           Sign In to Portal &rarr;
         </a>
         {% endif %}
@@ -250,15 +352,110 @@
     </div>
   </section>
 
-  <!-- Footer -->
-  <footer class="mt-auto border-t border-slate-200 bg-white">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-      <p><span class="font-semibold text-slate-700">FreshStock</span> • Built by Avail Technologies (Pvt) Ltd • <span class="text-slate-600">avail.co.zw</span></p>
-      <div class="flex items-center gap-4">
-        <a href="{% url 'public_login' %}" class="hover:text-slate-900">Portal Sign In</a>
-        <a href="{% url 'workspaces_list' %}" class="hover:text-slate-900">Workspaces</a>
+  <!-- Rich Multi-Column Footer -->
+  <footer class="mt-auto bg-slate-950 text-slate-300 border-t border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+      <!-- Brand Column -->
+      <div class="space-y-3 sm:col-span-2 lg:col-span-1">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-[#FAF7F2] p-0.5 overflow-hidden shrink-0">
+            <img src="{% static 'img/freshstock-logo.jpg' %}" alt="FreshStock Logo" class="w-full h-full object-cover rounded-[10px]" />
+          </div>
+          <div>
+            <p class="font-bold text-white text-base">FreshStock</p>
+            <p class="text-xs text-slate-400">By Avail Technologies</p>
+          </div>
+        </div>
+        <p class="text-xs text-slate-400 leading-relaxed">
+          Offline-first butchery POS, strict FIFO batch costing, and multi-tenant cloud sync built for African fresh-food retailers.
+        </p>
+      </div>
+
+      <!-- Product Links -->
+      <div class="space-y-2.5 text-xs">
+        <p class="font-bold uppercase tracking-wider text-slate-200">Product</p>
+        <ul class="space-y-2 text-slate-400">
+          <li><a href="#features" class="hover:text-white transition">Features &amp; FIFO Engine</a></li>
+          <li><a href="#workflow" class="hover:text-white transition">How It Works</a></li>
+          <li><a href="#pricing" class="hover:text-white transition">Monthly &amp; Annual Pricing</a></li>
+        </ul>
+      </div>
+
+      <!-- Portal & Operations -->
+      <div class="space-y-2.5 text-xs">
+        <p class="font-bold uppercase tracking-wider text-slate-200">Cloud Portal</p>
+        <ul class="space-y-2 text-slate-400">
+          <li><a href="{% url 'public_login' %}" class="hover:text-white transition">Portal Sign In</a></li>
+          <li><a href="{% url 'workspaces_list' %}" class="hover:text-white transition">Company Workspaces</a></li>
+          <li><span>58mm / 80mm Thermal Ready</span></li>
+          <li><span>Multi-Currency (USD, ZiG, ZAR)</span></li>
+        </ul>
+      </div>
+
+      <!-- Company Info -->
+      <div class="space-y-2.5 text-xs">
+        <p class="font-bold uppercase tracking-wider text-slate-200">Avail Technologies (Pvt) Ltd</p>
+        <ul class="space-y-2 text-slate-400">
+          <li>Portal: <span class="text-slate-200">freshstock.co.zw</span></li>
+          <li>Website: <a href="https://avail.co.zw" target="_blank" rel="noopener" class="text-slate-200 hover:text-white underline decoration-slate-700">avail.co.zw</a></li>
+          <li>Offline Counter: <span class="text-slate-200">$20 / mo</span></li>
+          <li>Online Access Add-On: <span class="text-slate-200">+$10 / mo</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="border-t border-slate-900">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+        <p>&copy; 2026 Avail Technologies (Pvt) Ltd. All rights reserved.</p>
+        <p>FreshStock POS &amp; Multi-Tenant Cloud Hub</p>
       </div>
     </div>
   </footer>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const monthlyBtn = document.getElementById("billMonthlyBtn");
+  const annualBtn = document.getElementById("billAnnualBtn");
+  const posVal = document.getElementById("posPriceValue");
+  const posPeriod = document.getElementById("posPricePeriod");
+  const posSub = document.getElementById("posPriceSub");
+  const bundleVal = document.getElementById("bundlePriceValue");
+  const bundlePeriod = document.getElementById("bundlePricePeriod");
+  const bundleSub = document.getElementById("bundlePriceSub");
+
+  function setBillingMode(isAnnual) {
+    if (isAnnual) {
+      annualBtn.classList.add("bg-white", "text-slate-900", "shadow-sm");
+      annualBtn.classList.remove("text-slate-600");
+      monthlyBtn.classList.remove("bg-white", "text-slate-900", "shadow-sm");
+      monthlyBtn.classList.add("text-slate-600");
+
+      posVal.textContent = "$200";
+      posPeriod.textContent = "/ year";
+      posSub.textContent = "2 months free included (normally $240/yr, save $40)";
+
+      bundleVal.textContent = "$300";
+      bundlePeriod.textContent = "/ year";
+      bundleSub.textContent = "$200/yr POS + $100/yr Online Hub (2 months free, save $60)";
+    } else {
+      monthlyBtn.classList.add("bg-white", "text-slate-900", "shadow-sm");
+      monthlyBtn.classList.remove("text-slate-600");
+      annualBtn.classList.remove("bg-white", "text-slate-900", "shadow-sm");
+      annualBtn.classList.add("text-slate-600");
+
+      posVal.textContent = "$20";
+      posPeriod.textContent = "/ month";
+      posSub.textContent = "Or $200 / year on annual billing (2 months free, save $40)";
+
+      bundleVal.textContent = "$30";
+      bundlePeriod.textContent = "/ month";
+      bundleSub.textContent = "$20/mo POS + $10/mo Online Hub (or $300 / year, 2 months free, save $60)";
+    }
+  }
+
+  monthlyBtn.addEventListener("click", () => setBillingMode(false));
+  annualBtn.addEventListener("click", () => setBillingMode(true));
+</script>
 {% endblock %}
