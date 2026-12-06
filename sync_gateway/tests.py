@@ -149,77 +149,81 @@ class FreshStockTenantTests(FastTenantTestCase):
     def test_meat_profit_sync_and_portal_analytics(self):
         from django.utils import timezone
 
-        today_str = timezone.now().date().isoformat()
+        today_date = timezone.now().date()
+        today_str = today_date.isoformat()
+        client = TenantClient(self.tenant)
         with schema_context(self.tenant.schema_name):
-            pair = self.client.post(
-                "/api/v1/pairing/redeem",
-                data=json.dumps({"code": self.code.code, "terminalCode": "POS-02", "deviceName": "Scale Terminal 2"}),
-                content_type="application/json",
-                HTTP_HOST=self.host,
+            pairing = PairingCode.generate_for_branch(
+                self.br2, terminal_code="POS-02", device_name="Scale Terminal 2"
             )
-            self.assertEqual(pair.status_code, 200)
-            device_token = pair.json()["deviceToken"]
 
-            # 1. Full Meat Profit sync payload
-            sync_res = self.client.post(
-                "/api/v1/sync/summaries",
-                data=json.dumps(
-                    {
-                        "summaries": [
-                            {
-                                "businessDate": today_str,
-                                "transactionCount": 8,
-                                "voidCount": 1,
-                                "grossSalesCents": 120000,
-                                "discountCents": 2000,
-                                "taxCents": 0,
-                                "netSalesCents": 118000,
-                                "fifoCogsCents": 70000,
-                                "customerReturnsCents": 3000,
-                                "grossProfitCents": 45000,
-                                "shrinkageLossCents": 5000,
-                                "netProfitCents": 40000,
-                                "paymentBreakdown": {"CASH": 68000, "ECOCASH": 50000},
-                                "categoryBreakdown": [
-                                    {
-                                        "category": "Beef",
-                                        "uom": "KG",
-                                        "qtyBaseMilli": 10000,
-                                        "salesCents": 80000,
-                                        "costCents": 48000,
-                                        "profitCents": 32000,
-                                    },
-                                    {
-                                        "category": "Pork",
-                                        "uom": "KG",
-                                        "qtyBaseMilli": 5000,
-                                        "salesCents": 38000,
-                                        "costCents": 22000,
-                                        "profitCents": 16000,
-                                    },
-                                ],
-                            }
-                        ]
-                    }
-                ),
-                content_type="application/json",
-                HTTP_HOST=self.host,
-                HTTP_X_DEVICE_TOKEN=device_token,
-            )
-            self.assertEqual(sync_res.status_code, 200)
+        pair = client.post(
+            "/api/v1/sync/pair",
+            data=json.dumps({"pairingCode": pairing.code}),
+            content_type="application/json",
+        )
+        self.assertEqual(pair.status_code, 200)
+        device_token = pair.json()["deviceToken"]
 
+        # 1. Full Meat Profit sync payload
+        sync_res = client.post(
+            "/api/v1/sync/summaries",
+            data=json.dumps(
+                {
+                    "summaries": [
+                        {
+                            "businessDate": today_str,
+                            "transactionCount": 8,
+                            "voidCount": 1,
+                            "grossSalesCents": 120000,
+                            "discountCents": 2000,
+                            "taxCents": 0,
+                            "netSalesCents": 118000,
+                            "fifoCogsCents": 70000,
+                            "customerReturnsCents": 3000,
+                            "grossProfitCents": 45000,
+                            "shrinkageLossCents": 5000,
+                            "netProfitCents": 40000,
+                            "paymentBreakdown": {"CASH": 68000, "ECOCASH": 50000},
+                            "categoryBreakdown": [
+                                {
+                                    "category": "Beef",
+                                    "uom": "KG",
+                                    "qtyBaseMilli": 10000,
+                                    "salesCents": 80000,
+                                    "costCents": 48000,
+                                    "profitCents": 32000,
+                                },
+                                {
+                                    "category": "Pork",
+                                    "uom": "KG",
+                                    "qtyBaseMilli": 5000,
+                                    "salesCents": 38000,
+                                    "costCents": 22000,
+                                    "profitCents": 16000,
+                                },
+                            ],
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=device_token,
+        )
+        self.assertEqual(sync_res.status_code, 200)
+
+        with schema_context(self.tenant.schema_name):
             # 2. Legacy summary record without explicit netProfitCents
             DailySalesSummary.objects.create(
                 branch=self.br1,
                 terminal=self.term1,
-                business_date=today_str,
+                business_date=today_date,
                 transaction_count=2,
                 net_sales_cents=30000,
                 fifo_cogs_cents=18000,
                 gross_profit_cents=12000,
             )
 
-        client = TenantClient(self.tenant)
         self.assertTrue(client.login(username="owner@prime.com", password="pw"))
         ov = client.get("/api/portal/overview/?days=7").json()
         self.assertEqual(ov["kpis"]["netSalesCents"], 148000)
