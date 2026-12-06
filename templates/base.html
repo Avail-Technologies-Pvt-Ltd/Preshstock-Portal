@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -16,7 +16,7 @@
     .swal2-html-container { margin: 0.75rem 0 0 0 !important; padding: 0 0.25rem !important; overflow-x: hidden !important; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen antialiased overflow-x-hidden">
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased overflow-x-clip">
   {% block content %}{% endblock %}
   {% block scripts %}{% endblock %}
 </body>
