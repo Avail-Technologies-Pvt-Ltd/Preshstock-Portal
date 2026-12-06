@@ -177,9 +177,9 @@
 
       <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-2">
         <div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold text-sm">HUB</div>
-        <h3 class="font-bold text-slate-900 text-base sm:text-lg">Multi-Branch Butchery Cloud</h3>
+        <h3 class="font-bold text-slate-900 text-base sm:text-lg">Multi-Branch Monitoring Portal</h3>
         <p class="text-sm text-slate-600 leading-relaxed">
-          Every butchery runs in its own isolated <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">company.freshstock.co.zw</code> workspace. Push cut prices down and inspect every shop from your phone.
+          Every butchery gets its own isolated <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">company.freshstock.co.zw</code> read-only portal to monitor live stock, expenses, sales, and branch meat profit from any phone.
         </p>
       </div>
     </div>
@@ -206,8 +206,8 @@
         </div>
         <div class="rounded-2xl bg-slate-50 border border-slate-200 p-5 space-y-2">
           <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold">3</span>
-          <h3 class="font-bold text-slate-900">Sync Every Branch Online</h3>
-          <p class="text-sm text-slate-600">Pair shop tablets with a 6-digit portal code and track meat sales, batch costs, low-stock alerts, and branch profit from anywhere.</p>
+          <h3 class="font-bold text-slate-900">Monitor Every Branch Online</h3>
+          <p class="text-sm text-slate-600">Tablets upload daily summaries, stock levels, expenses, and sales automatically so owners can monitor performance read-only from anywhere.</p>
         </div>
       </div>
     </div>
@@ -217,7 +217,7 @@
   <section id="pricing" class="scroll-mt-20 max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 w-full">
     <div class="text-center max-w-2xl mx-auto space-y-3 mb-8 sm:mb-10">
       <p class="text-xs font-bold uppercase tracking-wider text-rose-700">Simple, Transparent Pricing</p>
-      <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">Start Offline. Add Online Access Anytime.</h2>
+      <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">Start Offline. Add Online Monitoring Anytime.</h2>
       <p class="text-sm sm:text-base text-slate-600">
         Pay monthly with zero lock-in, or switch to annual billing and get <span class="font-semibold text-emerald-700">2 months free</span>.
       </p>
@@ -260,8 +260,8 @@
             <input id="onlineAddonToggle" type="checkbox"
               class="mt-0.5 h-5 w-5 rounded border-slate-600 text-rose-600 focus:ring-rose-500 bg-slate-900 shrink-0" />
             <div class="min-w-0">
-              <p class="text-sm font-bold text-white">Add Online Cloud Access</p>
-              <p class="text-xs text-slate-400">Multi-branch sync, remote price push &amp; mobile owner portal</p>
+              <p class="text-sm font-bold text-white">Add Online Monitoring Portal</p>
+              <p class="text-xs text-slate-400">Read-only owner dashboard for synced stock, expenses &amp; sales</p>
             </div>
           </div>
           <span id="addonPriceBadge" class="rounded-lg bg-emerald-500/15 text-emerald-300 px-2.5 py-1 text-xs font-bold shrink-0">
@@ -281,11 +281,11 @@
         </div>
 
         <div id="addonFeatureList" class="space-y-2.5 pt-3 border-t border-slate-800/80 opacity-65 transition">
-          <p class="text-xs font-bold uppercase tracking-wider text-rose-300">Unlocked with Online Cloud Access (+$10/mo)</p>
+          <p class="text-xs font-bold uppercase tracking-wider text-rose-300">Included with Online Monitoring (+$10/mo, Read-Only)</p>
           <ul class="space-y-2 text-sm text-slate-300">
-            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>Isolated workspace (<code class="text-xs bg-slate-800 px-1.5 py-0.5 rounded text-rose-300">company.freshstock.co.zw</code>)</span></li>
-            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>Live branch sales, batch profit &amp; stock valuation monitoring from mobile</span></li>
-            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>Remote catalog &amp; price sync plus 6-digit tablet pairing</span></li>
+            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>Isolated read-only workspace (<code class="text-xs bg-slate-800 px-1.5 py-0.5 rounded text-rose-300">company.freshstock.co.zw</code>)</span></li>
+            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>Live branch KPIs: Net Sales, Meat Profit, Stock Value &amp; Retail Potential</span></li>
+            <li class="flex items-start gap-2"><span class="text-rose-400 font-bold">+</span><span>View synced Stock (qty, selling price, avg buying), Expenses &amp; Sales per branch (all edits stay locked on POS tablets)</span></li>
           </ul>
         </div>
 
@@ -426,7 +426,7 @@
           <li>Portal: <span class="font-medium text-slate-900">freshstock.co.zw</span></li>
           <li>Website: <a href="https://avail.co.zw" target="_blank" rel="noopener" class="font-medium text-slate-900 hover:underline">avail.co.zw</a></li>
           <li>Offline Counter: <span class="font-medium text-slate-900">$20 / mo</span></li>
-          <li>Online Access Add-On: <span class="font-medium text-slate-900">+$10 / mo</span></li>
+          <li>Online Monitoring Add-On: <span class="font-medium text-slate-900">+$10 / mo</span></li>
         </ul>
       </div>
     </div>
@@ -467,7 +467,7 @@
       priceVal.textContent = withOnline ? "$300" : "$200";
       pricePeriod.textContent = "/ year";
       priceSub.textContent = withOnline
-        ? "$200/yr POS + $100/yr Online Access (2 months free, save $60)"
+        ? "$200/yr POS + $100/yr Online Monitoring (2 months free, save $60)"
         : "2 months free included (normally $240/yr, save $40)";
     } else {
       monthlyBtn.classList.add("bg-white", "text-slate-900", "shadow-sm");
@@ -479,7 +479,7 @@
       priceVal.textContent = withOnline ? "$30" : "$20";
       pricePeriod.textContent = "/ month";
       priceSub.textContent = withOnline
-        ? "$20/mo POS + $10/mo Online Access (or $300/yr, 2 months free)"
+        ? "$20/mo POS + $10/mo Online Monitoring (or $300/yr, 2 months free)"
         : "Base Counter POS ($20/mo). Or $200/yr on annual billing (2 months free, save $40).";
     }
 
