@@ -4,9 +4,15 @@ from django.db import connection
 from django_tenants.utils import schema_context
 from tenants.models import Company
 
+_REQUIRED_COLUMNS = (
+    ("shrinkage_loss_cents", "bigint NOT NULL DEFAULT 0"),
+    ("customer_returns_cents", "bigint NOT NULL DEFAULT 0"),
+    ("net_profit_cents", "bigint NULL"),
+)
+
 
 class Command(BaseCommand):
-    help = "Runs tenant schema migrations and guarantees Meat Profit columns exist on every tenant schema."
+    help = "Runs tenant schema migrations and verifies Meat Profit columns exist on every tenant schema."
 
     def handle(self, *args, **options):
         for comp in Company.objects.exclude(schema_name="public"):
@@ -33,14 +39,25 @@ class Command(BaseCommand):
             schemas = [row[0] for row in cur.fetchall()]
 
         for schema in schemas:
-            with schema_context(schema):
-                with connection.cursor() as cur:
-                    cur.execute(
-                        """
-                        ALTER TABLE sync_gateway_dailysalessummary
-                            ADD COLUMN IF NOT EXISTS shrinkage_loss_cents bigint NOT NULL DEFAULT 0,
-                            ADD COLUMN IF NOT EXISTS customer_returns_cents bigint NOT NULL DEFAULT 0,
-                            ADD COLUMN IF NOT EXISTS net_profit_cents bigint NULL;
-                        """
-                    )
+            with connection.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT column_name
+                    FROM information_schema.columns
+                    WHERE table_schema = %s
+                      AND table_name = 'sync_gateway_dailysalessummary'
+                    """,
+                    [schema],
+                )
+                existing_cols = {row[0] for row in cur.fetchall()}
+
+            missing_ddls = [
+                f"ADD COLUMN IF NOT EXISTS {col} {col_def}"
+                for col, col_def in _REQUIRED_COLUMNS
+                if col not in existing_cols
+            ]
+            if missing_ddls:
+                with schema_context(schema):
+                    with connection.cursor() as cur:
+                        cur.execute(f"ALTER TABLE sync_gateway_dailysalessummary {', '.join(missing_ddls)};")
             self.stdout.write(self.style.SUCCESS(f"[OK] Verified Meat Profit columns on schema={schema}"))

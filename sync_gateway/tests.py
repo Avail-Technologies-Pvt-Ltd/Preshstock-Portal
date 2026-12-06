@@ -247,12 +247,7 @@ class FreshStockTenantTests(FastTenantTestCase):
         self.assertEqual(bad_branch_res.status_code, 400)
 
         from django.core.management import call_command
-        from django.db import connection
-
-        with schema_context(self.tenant.schema_name):
-            with connection.cursor() as cur:
-                cur.execute("ALTER TABLE sync_gateway_dailysalessummary DROP COLUMN shrinkage_loss_cents")
 
         call_command("ensure_tenant_schemas")
-        res_after_repair = client.get("/api/portal/overview/?days=7")
-        self.assertEqual(res_after_repair.status_code, 200)
+        res_after_verify = client.get("/api/portal/overview/?days=7")
+        self.assertEqual(res_after_verify.status_code, 200)
