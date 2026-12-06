@@ -4,33 +4,27 @@
 {% block content %}
 <div class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
   <!-- Sticky Top Nav -->
-  <header class="sticky top-0 z-30 bg-slate-950/95 backdrop-blur border-b border-slate-800 text-white">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <a href="/" class="flex items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-xl bg-[#FAF7F2] p-0.5 border border-slate-700/60 overflow-hidden shrink-0 shadow-sm">
-          <img src="{% static 'img/freshstock-logo.jpg' %}" alt="FreshStock Logo" class="w-full h-full object-cover rounded-[10px]" />
-        </div>
-        <div class="min-w-0">
-          <span class="font-bold text-base sm:text-lg tracking-tight block leading-tight truncate">FreshStock</span>
-          <span class="text-[11px] text-slate-400 block leading-tight truncate">Butchery POS &amp; Cloud</span>
-        </div>
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 text-slate-900">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-[70px] flex items-center justify-between gap-3">
+      <a href="/" class="flex items-center shrink-0">
+        <img src="{% static 'img/freshstock-logo.png' %}" alt="FreshStock" class="h-10 sm:h-11 w-auto" />
       </a>
 
-      <nav class="hidden md:flex items-center gap-6 text-sm text-slate-300">
-        <a href="#features" class="hover:text-white transition">Features</a>
-        <a href="#workflow" class="hover:text-white transition">How It Works</a>
-        <a href="#pricing" class="hover:text-white transition">Pricing</a>
+      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+        <a href="#features" class="hover:text-slate-900 transition">Features</a>
+        <a href="#workflow" class="hover:text-slate-900 transition">How It Works</a>
+        <a href="#pricing" class="hover:text-slate-900 transition">Pricing</a>
       </nav>
 
       <div class="flex items-center gap-2.5 shrink-0">
         {% if request.user.is_authenticated %}
         <a href="{% url 'workspaces_list' %}"
-          class="min-h-[40px] inline-flex items-center rounded-xl bg-rose-700 hover:bg-rose-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition">
+          class="min-h-[40px] inline-flex items-center rounded-xl bg-rose-700 hover:bg-rose-800 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition">
           Workspaces &rarr;
         </a>
         {% else %}
         <a href="{% url 'public_login' %}"
-          class="min-h-[40px] inline-flex items-center rounded-xl bg-rose-700 hover:bg-rose-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition">
+          class="min-h-[40px] inline-flex items-center rounded-xl bg-rose-700 hover:bg-rose-800 px-4 py-2 text-xs sm:text-sm font-semibold text-white transition">
           Sign In
         </a>
         {% endif %}
@@ -93,14 +87,9 @@
       <div class="lg:col-span-5">
         <div class="rounded-2xl bg-slate-900/90 border border-slate-700/80 p-5 shadow-2xl space-y-4">
           <div class="flex items-center justify-between border-b border-slate-800 pb-3 gap-3">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="w-11 h-11 rounded-xl bg-[#FAF7F2] p-0.5 shrink-0 overflow-hidden">
-                <img src="{% static 'img/freshstock-logo.jpg' %}" alt="FreshStock Logo" class="w-full h-full object-cover rounded-[10px]" />
-              </div>
-              <div class="min-w-0">
-                <p class="text-[11px] text-slate-400 uppercase tracking-wider">Live Branch Sync Snapshot</p>
-                <p class="font-bold text-white text-sm sm:text-base truncate">Main Butchery Branch</p>
-              </div>
+            <div class="min-w-0">
+              <p class="text-[11px] text-slate-400 uppercase tracking-wider">Live Branch Sync Snapshot</p>
+              <p class="font-bold text-white text-sm sm:text-base truncate">Main Butchery Branch</p>
             </div>
             <span class="rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1 text-[11px] font-semibold shrink-0">
               Synced
@@ -338,40 +327,32 @@
   </section>
 
   <!-- Rich Multi-Column Footer -->
-  <footer class="mt-auto bg-slate-950 text-slate-300 border-t border-slate-800">
+  <footer class="mt-auto bg-slate-100 text-slate-700 border-t border-slate-200">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
       <!-- Brand Column -->
       <div class="space-y-3 sm:col-span-2 lg:col-span-1">
-        <div class="flex items-center gap-3">
-          <div class="w-11 h-11 rounded-xl bg-[#FAF7F2] p-0.5 overflow-hidden shrink-0">
-            <img src="{% static 'img/freshstock-logo.jpg' %}" alt="FreshStock Logo" class="w-full h-full object-cover rounded-[10px]" />
-          </div>
-          <div>
-            <p class="font-bold text-white text-base">FreshStock</p>
-            <p class="text-xs text-slate-400">By Avail Technologies</p>
-          </div>
-        </div>
-        <p class="text-xs text-slate-400 leading-relaxed">
-          Offline-first butchery POS, strict FIFO batch costing, and multi-tenant cloud sync built for African fresh-food retailers.
+        <img src="{% static 'img/freshstock-logo.png' %}" alt="FreshStock" class="h-12 w-auto" />
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Offline-first butchery POS, strict FIFO batch costing, and multi-tenant cloud sync built by Avail Technologies.
         </p>
       </div>
 
       <!-- Product Links -->
       <div class="space-y-2.5 text-xs">
-        <p class="font-bold uppercase tracking-wider text-slate-200">Product</p>
-        <ul class="space-y-2 text-slate-400">
-          <li><a href="#features" class="hover:text-white transition">Features &amp; FIFO Engine</a></li>
-          <li><a href="#workflow" class="hover:text-white transition">How It Works</a></li>
-          <li><a href="#pricing" class="hover:text-white transition">Monthly &amp; Annual Pricing</a></li>
+        <p class="font-bold uppercase tracking-wider text-slate-900">Product</p>
+        <ul class="space-y-2 text-slate-600">
+          <li><a href="#features" class="hover:text-slate-950 transition">Features &amp; FIFO Engine</a></li>
+          <li><a href="#workflow" class="hover:text-slate-950 transition">How It Works</a></li>
+          <li><a href="#pricing" class="hover:text-slate-950 transition">Monthly &amp; Annual Pricing</a></li>
         </ul>
       </div>
 
       <!-- Portal & Operations -->
       <div class="space-y-2.5 text-xs">
-        <p class="font-bold uppercase tracking-wider text-slate-200">Cloud Portal</p>
-        <ul class="space-y-2 text-slate-400">
-          <li><a href="{% url 'public_login' %}" class="hover:text-white transition">Portal Sign In</a></li>
-          <li><a href="{% url 'workspaces_list' %}" class="hover:text-white transition">Company Workspaces</a></li>
+        <p class="font-bold uppercase tracking-wider text-slate-900">Cloud Portal</p>
+        <ul class="space-y-2 text-slate-600">
+          <li><a href="{% url 'public_login' %}" class="hover:text-slate-950 transition">Portal Sign In</a></li>
+          <li><a href="{% url 'workspaces_list' %}" class="hover:text-slate-950 transition">Company Workspaces</a></li>
           <li><span>58mm / 80mm Thermal Ready</span></li>
           <li><span>Multi-Currency (USD, ZiG, ZAR)</span></li>
         </ul>
@@ -379,17 +360,17 @@
 
       <!-- Company Info -->
       <div class="space-y-2.5 text-xs">
-        <p class="font-bold uppercase tracking-wider text-slate-200">Avail Technologies (Pvt) Ltd</p>
-        <ul class="space-y-2 text-slate-400">
-          <li>Portal: <span class="text-slate-200">freshstock.co.zw</span></li>
-          <li>Website: <a href="https://avail.co.zw" target="_blank" rel="noopener" class="text-slate-200 hover:text-white underline decoration-slate-700">avail.co.zw</a></li>
-          <li>Offline Counter: <span class="text-slate-200">$20 / mo</span></li>
-          <li>Online Access Add-On: <span class="text-slate-200">+$10 / mo</span></li>
+        <p class="font-bold uppercase tracking-wider text-slate-900">Avail Technologies (Pvt) Ltd</p>
+        <ul class="space-y-2 text-slate-600">
+          <li>Portal: <span class="font-medium text-slate-900">freshstock.co.zw</span></li>
+          <li>Website: <a href="https://avail.co.zw" target="_blank" rel="noopener" class="font-medium text-slate-900 hover:underline">avail.co.zw</a></li>
+          <li>Offline Counter: <span class="font-medium text-slate-900">$20 / mo</span></li>
+          <li>Online Access Add-On: <span class="font-medium text-slate-900">+$10 / mo</span></li>
         </ul>
       </div>
     </div>
 
-    <div class="border-t border-slate-900">
+    <div class="border-t border-slate-200 bg-white">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
         <p>&copy; 2026 Avail Technologies (Pvt) Ltd. All rights reserved.</p>
         <p>FreshStock POS &amp; Multi-Tenant Cloud Hub</p>
