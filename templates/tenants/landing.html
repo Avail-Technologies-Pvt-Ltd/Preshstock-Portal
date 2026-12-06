@@ -34,95 +34,35 @@
 
   <!-- Hero Section -->
   <section class="bg-gradient-to-br from-slate-950 via-slate-900 to-rose-950 text-white border-b border-slate-800">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-      <div class="lg:col-span-7 space-y-5">
-        <div class="inline-flex items-center gap-2 rounded-full bg-emerald-500/10 border border-emerald-400/25 px-3 py-1 text-xs font-medium text-emerald-300">
-          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          Built for Butcheries, Cold Rooms &amp; Fresh Food Counters
-        </div>
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center space-y-6">
+      <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest text-rose-400">
+        Butchery POS &amp; Cloud Sync
+      </p>
 
-        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-          Sell Offline at the Counter. Know Your Exact <span class="text-rose-400">FIFO Profit</span> Anywhere.
-        </h1>
+      <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+        Sell Offline at the Counter. Know Your Exact <span class="text-rose-400">FIFO Profit</span>.
+      </h1>
 
-        <p class="text-sm sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
-          FreshStock connects offline-first Android counter tablets with a multi-branch cloud hub. Track weighted cuts, receive supplier batches, print thermal receipts, and monitor real gross profit across every branch right from your phone.
-        </p>
+      <p class="text-sm sm:text-lg text-slate-300 leading-relaxed max-w-2xl mx-auto">
+        Offline-first Android tablets for butcheries and fresh-food counters, paired with live multi-branch profit visibility.
+      </p>
 
-        <div class="flex flex-col sm:flex-row gap-3 pt-1">
-          {% if request.user.is_authenticated %}
-          <a href="{% url 'workspaces_list' %}"
-            class="min-h-[48px] inline-flex items-center justify-center rounded-xl bg-rose-600 hover:bg-rose-500 px-6 py-3 text-sm sm:text-base font-semibold text-white shadow-lg shadow-rose-900/30 transition">
-            Open Your Workspaces &rarr;
-          </a>
-          {% else %}
-          <a href="{% url 'public_login' %}"
-            class="min-h-[48px] inline-flex items-center justify-center rounded-xl bg-rose-600 hover:bg-rose-500 px-6 py-3 text-sm sm:text-base font-semibold text-white shadow-lg shadow-rose-900/30 transition">
-            Sign In to Portal &rarr;
-          </a>
-          {% endif %}
-          <a href="#pricing"
-            class="min-h-[48px] inline-flex items-center justify-center rounded-xl border border-slate-600 bg-slate-900/60 hover:bg-slate-800 px-6 py-3 text-sm sm:text-base font-semibold text-slate-100 transition">
-            View Pricing
-          </a>
-        </div>
-
-        <div class="grid grid-cols-3 gap-3 pt-4 border-t border-slate-800/80 text-xs sm:text-sm">
-          <div>
-            <p class="font-bold text-white">100% Offline</p>
-            <p class="text-slate-400">Zero internet needed to sell</p>
-          </div>
-          <div>
-            <p class="font-bold text-white">FIFO Accurate</p>
-            <p class="text-slate-400">Batch-level COGS &amp; margin</p>
-          </div>
-          <div>
-            <p class="font-bold text-white">Multi-Branch</p>
-            <p class="text-slate-400">Isolated cloud workspaces</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Product Preview Snapshot Card -->
-      <div class="lg:col-span-5">
-        <div class="rounded-2xl bg-slate-900/90 border border-slate-700/80 p-5 shadow-2xl space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3 gap-3">
-            <div class="min-w-0">
-              <p class="text-[11px] text-slate-400 uppercase tracking-wider">Live Branch Sync Snapshot</p>
-              <p class="font-bold text-white text-sm sm:text-base truncate">Main Butchery Branch</p>
-            </div>
-            <span class="rounded-full bg-emerald-500/15 text-emerald-300 px-2.5 py-1 text-[11px] font-semibold shrink-0">
-              Synced
-            </span>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div class="rounded-xl bg-slate-800/80 border border-slate-700/70 p-3.5">
-              <p class="text-[11px] text-slate-400 uppercase">Net Sales</p>
-              <p class="text-lg sm:text-xl font-bold text-white mt-0.5">USD 1,960.00</p>
-            </div>
-            <div class="rounded-xl bg-slate-800/80 border border-slate-700/70 p-3.5">
-              <p class="text-[11px] text-slate-400 uppercase">FIFO Profit</p>
-              <p class="text-lg sm:text-xl font-bold text-emerald-400 mt-0.5">USD 680.00</p>
-            </div>
-          </div>
-
-          <div class="rounded-xl bg-slate-800/60 border border-slate-700/60 p-3.5 space-y-2 text-xs">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-slate-300 font-medium">Beef T-Bone Steak</span>
-              <span class="font-mono text-emerald-300">42.500 kg (2 batches)</span>
-            </div>
-            <div class="flex items-center justify-between gap-2 text-slate-400">
-              <span>Combined Tenders</span>
-              <span>[USD, Cash] • [ZiG, EcoCash] • Swipe</span>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-            <span>58mm / 80mm ESC/POS Ready</span>
-            <span>6-Digit Tablet Pairing</span>
-          </div>
-        </div>
+      <div class="flex flex-col sm:flex-row justify-center gap-3 pt-2">
+        {% if request.user.is_authenticated %}
+        <a href="{% url 'workspaces_list' %}"
+          class="min-h-[48px] inline-flex items-center justify-center rounded-xl bg-rose-600 hover:bg-rose-500 px-7 py-3 text-sm sm:text-base font-semibold text-white shadow-lg shadow-rose-900/30 transition">
+          Open Workspaces &rarr;
+        </a>
+        {% else %}
+        <a href="{% url 'public_login' %}"
+          class="min-h-[48px] inline-flex items-center justify-center rounded-xl bg-rose-600 hover:bg-rose-500 px-7 py-3 text-sm sm:text-base font-semibold text-white shadow-lg shadow-rose-900/30 transition">
+          Sign In to Portal &rarr;
+        </a>
+        {% endif %}
+        <a href="#pricing"
+          class="min-h-[48px] inline-flex items-center justify-center rounded-xl border border-slate-600 bg-slate-900/60 hover:bg-slate-800 px-7 py-3 text-sm sm:text-base font-semibold text-slate-100 transition">
+          View Pricing
+        </a>
       </div>
     </div>
   </section>
