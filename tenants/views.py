@@ -43,6 +43,10 @@ def generate_tenant_sso_token(user: User, tenant_schema: str) -> str:
     return signer.sign(f"{user.id}:{tenant_schema}")
 
 
+def landing_page(request):
+    return render(request, "tenants/landing.html")
+
+
 @require_http_methods(["GET", "POST"])
 def public_login(request):
     if request.user.is_authenticated:

@@ -12,10 +12,10 @@ urlpatterns = [
     path("health/", health_view, name="health"),
     path("admin/", admin.site.urls),
     path("sso/auth/", tenant_views.sso_tenant_login, name="sso_tenant_login"),
-    path("", tenant_views.workspaces_list, name="workspaces_list"),
+    path("", tenant_views.landing_page, name="landing_page"),
     path("login/", tenant_views.public_login, name="public_login"),
     path("logout/", tenant_views.public_logout, name="public_logout"),
-    path("workspaces/", tenant_views.workspaces_list, name="workspaces_list_alt"),
+    path("workspaces/", tenant_views.workspaces_list, name="workspaces_list"),
     path("workspaces/select/<str:schema_name>/", tenant_views.select_workspace, name="select_workspace"),
     path("api/public/companies/", tenant_views.create_company_api, name="create_company_api"),
 ]
