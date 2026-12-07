@@ -299,9 +299,17 @@ def _sync_portal_web_user(
             web_user.save()
         else:
             if not web_user.is_superuser and not web_user.tenant_memberships.exclude(company=company).exists():
-                web_user.first_name = first_name
-                web_user.password = _encode_portal_password(encoded_password)
-                web_user.save(update_fields=["first_name", "password"])
+                update_fields = []
+                if web_user.first_name != first_name:
+                    web_user.first_name = first_name
+                    update_fields.append("first_name")
+                if is_active and portal_sync_enabled:
+                    next_pwd = _encode_portal_password(encoded_password)
+                    if web_user.password != next_pwd:
+                        web_user.password = next_pwd
+                        update_fields.append("password")
+                if update_fields:
+                    web_user.save(update_fields=update_fields)
 
         TenantMembership.objects.update_or_create(
             user=web_user,
