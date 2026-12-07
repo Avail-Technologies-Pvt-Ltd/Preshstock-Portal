@@ -56,8 +56,14 @@ jobs:
           TEST_DB_HOST: localhost
           TEST_DB_PORT: "5432"
         run: |
-          python manage.py makemigrations tenants companies catalog sync_gateway --noinput
-          python manage.py test --settings=freshstock_hub.settings_test --verbosity=2
+          set -o pipefail
+          (
+            python manage.py makemigrations tenants companies catalog sync_gateway --noinput
+            python manage.py test --settings=freshstock_hub.settings_test --verbosity=2
+          ) 2>&1 | tee /tmp/test_output.txt || {
+            echo "::error::$(tail -n 30 /tmp/test_output.txt | tr '\n' ' ')"
+            exit 1
+          }
 
   build:
     name: Build & Push Docker Image
