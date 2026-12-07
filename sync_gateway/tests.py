@@ -894,3 +894,20 @@ class FreshStockTenantTests(FastTenantTestCase):
         self.assertNotIn("month-3", stale_ids)
         self.assertIn("week-old-dup", stale_ids)
         self.assertIn("too-old", stale_ids)
+
+    def test_avail_recovery_superuser_seeded_and_can_access_platform_admin(self):
+        from django.core.management import call_command
+        from django.test import Client
+
+        with schema_context("public"):
+            call_command("create_public_tenant")
+            pub_tenant = Company.objects.filter(schema_name="public").first()
+            Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
+            su = User.objects.get(username="info@avail.co.zw")
+            self.assertTrue(su.is_superuser)
+            self.assertTrue(su.is_staff)
+            self.assertTrue(su.is_active)
+
+        pub_client = Client(HTTP_HOST="localhost")
+        self.assertTrue(pub_client.login(username="info@avail.co.zw", password="recusantm181103F"))
+        self.assertEqual(pub_client.get("/platform-admin/").status_code, 200)

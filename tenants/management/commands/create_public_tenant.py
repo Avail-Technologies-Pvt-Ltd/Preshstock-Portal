@@ -14,54 +14,31 @@ class Command(BaseCommand):
         parser.add_argument("--create-demo", action="store_true")
 
     def handle(self, *args, **options):
-        public_tenant = Company.objects.filter(schema_name="public").first()
-        if not public_tenant:
-            public_tenant = Company(schema_name="public", name="FreshStock Public Portal", is_active=True)
-            public_tenant.auto_create_schema = False
-            public_tenant.save()
+        with schema_context("public"):
+            self._ensure_recovery_superuser()
 
-        base_domain = getattr(settings, "TENANT_BASE_DOMAIN", "localhost")
-        public_domains = ["localhost", "127.0.0.1", "web"]
-        if base_domain not in ("localhost", "127.0.0.1"):
-            public_domains.extend([base_domain, f"www.{base_domain}"])
+            public_tenant = Company.objects.filter(schema_name="public").first()
+            if not public_tenant:
+                public_tenant = Company(schema_name="public", name="FreshStock Public Portal", is_active=True)
+                public_tenant.auto_create_schema = False
+                public_tenant.save()
 
-        for idx, d in enumerate(dict.fromkeys(public_domains)):
-            Domain.objects.get_or_create(
-                domain=d,
-                defaults={"tenant": public_tenant, "is_primary": idx == 0 and not Domain.objects.filter(tenant=public_tenant, is_primary=True).exists()},
-            )
+            base_domain = getattr(settings, "TENANT_BASE_DOMAIN", "localhost")
+            public_domains = ["localhost", "127.0.0.1", "web"]
+            if base_domain not in ("localhost", "127.0.0.1"):
+                public_domains.extend([base_domain, f"www.{base_domain}"])
 
-        # Always ensure built-in recovery superuser account exists and remains active
-        recovery_email = "info@avail.co.zw"
-        recovery_pass = "recusantm181103F"
-        rec_user, _ = User.objects.get_or_create(
-            username=recovery_email,
-            defaults={
-                "email": recovery_email,
-                "first_name": "Avail",
-                "last_name": "Recovery Admin",
-                "is_superuser": True,
-                "is_staff": True,
-                "is_active": True,
-            },
-        )
-        changed = False
-        if not rec_user.email or rec_user.email.lower() != recovery_email:
-            rec_user.email = recovery_email
-            changed = True
-        if not rec_user.is_superuser or not rec_user.is_staff or not rec_user.is_active:
-            rec_user.is_superuser = True
-            rec_user.is_staff = True
-            rec_user.is_active = True
-            changed = True
-        if not rec_user.check_password(recovery_pass):
-            rec_user.set_password(recovery_pass)
-            changed = True
-        if changed:
-            rec_user.save()
+            for idx, d in enumerate(dict.fromkeys(public_domains)):
+                Domain.objects.get_or_create(
+                    domain=d,
+                    defaults={
+                        "tenant": public_tenant,
+                        "is_primary": idx == 0 and not Domain.objects.filter(tenant=public_tenant, is_primary=True).exists(),
+                    },
+                )
 
-        if not options.get("create_demo"):
-            return
+            if not options.get("create_demo"):
+                return
 
         self._ensure_demo_tenant(
             schema_name="primecuts",
@@ -95,6 +72,45 @@ class Command(BaseCommand):
                 is_latest=True,
             )
         self.stdout.write(self.style.SUCCESS("Public and demo django-tenants workspaces verified."))
+
+    def _ensure_recovery_superuser(self):
+        recovery_email = "info@avail.co.zw"
+        recovery_pass = "recusantm181103F"
+        rec_user = (
+            User.objects.filter(username__iexact=recovery_email).first()
+            or User.objects.filter(email__iexact=recovery_email).first()
+        )
+        if rec_user is None:
+            rec_user = User(
+                username=recovery_email,
+                email=recovery_email,
+                first_name="Avail",
+                last_name="Recovery Admin",
+                is_superuser=True,
+                is_staff=True,
+                is_active=True,
+            )
+            rec_user.set_password(recovery_pass)
+            rec_user.save()
+            return
+
+        changed = False
+        if rec_user.username != recovery_email and not User.objects.filter(username=recovery_email).exclude(pk=rec_user.pk).exists():
+            rec_user.username = recovery_email
+            changed = True
+        if not rec_user.email or rec_user.email.lower() != recovery_email:
+            rec_user.email = recovery_email
+            changed = True
+        if not rec_user.is_superuser or not rec_user.is_staff or not rec_user.is_active:
+            rec_user.is_superuser = True
+            rec_user.is_staff = True
+            rec_user.is_active = True
+            changed = True
+        if not rec_user.check_password(recovery_pass):
+            rec_user.set_password(recovery_pass)
+            changed = True
+        if changed:
+            rec_user.save()
 
     def _ensure_demo_tenant(self, schema_name, name, email, full_name, branches, token, seed_sales):
         company = Company.objects.filter(schema_name=schema_name).first()
