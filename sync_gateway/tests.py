@@ -1,5 +1,7 @@
 import json
+from datetime import timedelta
 from django.contrib.auth.models import User
+from django.utils import timezone
 from django_tenants.test.cases import FastTenantTestCase
 from django_tenants.test.client import TenantClient
 from django_tenants.utils import schema_context
@@ -608,8 +610,18 @@ class FreshStockTenantTests(FastTenantTestCase):
             self.assertNotIn("user-teller-1", pulled_ids2)
 
     def test_online_alerts_and_superuser_otp_flow(self):
+        from django.test import Client
+
+        with schema_context("public"):
+            pub_tenant = Company.objects.filter(schema_name="public").first()
+            if not pub_tenant:
+                pub_tenant = Company(schema_name="public", name="Public Portal", is_active=True)
+                pub_tenant.auto_create_schema = False
+                pub_tenant.save()
+            Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
+
         client = TenantClient(self.tenant)
-        pub_client = self.client
+        pub_client = Client(HTTP_HOST="localhost")
         exp_ms = int((timezone.now() + timedelta(days=3)).timestamp() * 1000)
 
         # Sync valuations with lowStockBaseQty and expiring batch alerts
@@ -760,9 +772,24 @@ class FreshStockTenantTests(FastTenantTestCase):
 
     def test_synced_user_with_django_pbkdf2_hash_works_on_portal_login(self):
         from django.contrib.auth.hashers import make_password
+        from django.test import Client
+
+        with schema_context("public"):
+            pub_tenant = Company.objects.filter(schema_name="public").first()
+            if not pub_tenant:
+                pub_tenant = Company(schema_name="public", name="Public Portal", is_active=True)
+                pub_tenant.auto_create_schema = False
+                pub_tenant.save()
+            Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
 
         client = TenantClient(self.tenant)
-        pbkdf_hash = make_password("secret5566")
+        pub_client = Client(HTTP_HOST="localhost")
+        pub_login_html = pub_client.get("/login/").content.decode("utf-8")
+        self.assertIn("toggleLoginPassword", pub_login_html)
+        tenant_login_html = client.get("/login/").content.decode("utf-8")
+        self.assertIn("toggleDashLoginPassword", tenant_login_html)
+
+        pbkdf_hash = make_password("secret5566", hasher="pbkdf2_sha256")
         res = client.post(
             "/api/v1/sync/staff",
             data=json.dumps(
