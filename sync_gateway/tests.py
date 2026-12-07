@@ -799,3 +799,71 @@ class FreshStockTenantTests(FastTenantTestCase):
         self.assertEqual(res_off.status_code, 200)
         ov_res2 = client.get("/api/portal/overview/?days=30")
         self.assertEqual(ov_res2.status_code, 403)
+
+    def test_cloud_database_backup_upload_and_portal_download(self):
+        import io
+        import zipfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("freshstock_pos.db", b"SQLite format 3\x00dummy-db-content")
+        zip_bytes = buf.getvalue()
+
+        client = TenantClient(self.tenant)
+        upload = SimpleUploadedFile("freshstock_backup_test.zip", zip_bytes, content_type="application/zip")
+        res = client.post(
+            "/api/v1/sync/backup",
+            data={
+                "backupFile": upload,
+                "schemaVersion": "10",
+                "triggerType": "MANUAL",
+                "fileName": "freshstock_backup_test.zip",
+            },
+            HTTP_X_DEVICE_TOKEN="token-a1",
+        )
+        self.assertEqual(res.status_code, 201)
+        payload = res.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["schemaVersion"], 10)
+        self.assertTrue(len(payload["checksumSha256"]) == 64)
+
+        self.assertTrue(client.login(username="owner@prime.com", password="pw"))
+        ov = client.get("/api/portal/overview/?days=30").json()
+        backups = ov.get("cloudBackups", [])
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0]["fileName"], "freshstock_backup_test.zip")
+
+        dl = client.get(backups[0]["downloadUrl"])
+        self.assertEqual(dl.status_code, 200)
+        downloaded_bytes = b"".join(dl.streaming_content)
+        self.assertEqual(downloaded_bytes, zip_bytes)
+        dl.close()
+
+    def test_cloud_backup_gfs_retention_keeps_day_week_and_three_month_old(self):
+        from datetime import datetime, timedelta, timezone as dt_timezone
+        from types import SimpleNamespace
+        from sync_gateway.views import select_stale_terminal_backups
+
+        now = datetime(2026, 12, 7, 12, 0, tzinfo=dt_timezone.utc)
+        candidates = [
+            SimpleNamespace(id="now-1", uploaded_at=now - timedelta(hours=1)),
+            SimpleNamespace(id="day-old", uploaded_at=now - timedelta(days=1)),
+            SimpleNamespace(id="day-old-dup", uploaded_at=now - timedelta(days=1, hours=6)),
+            SimpleNamespace(id="day-5", uploaded_at=now - timedelta(days=5)),
+            SimpleNamespace(id="week-old", uploaded_at=now - timedelta(days=8)),
+            SimpleNamespace(id="week-old-dup", uploaded_at=now - timedelta(days=8, hours=5)),
+            SimpleNamespace(id="month-1", uploaded_at=now - timedelta(days=45)),
+            SimpleNamespace(id="month-2", uploaded_at=now - timedelta(days=75)),
+            SimpleNamespace(id="month-3", uploaded_at=now - timedelta(days=100)),
+            SimpleNamespace(id="too-old", uploaded_at=now - timedelta(days=130)),
+        ]
+        stale_ids = {b.id for b in select_stale_terminal_backups(candidates, now=now)}
+        self.assertNotIn("now-1", stale_ids)
+        self.assertNotIn("day-old", stale_ids)
+        self.assertNotIn("week-old", stale_ids)
+        self.assertNotIn("month-1", stale_ids)
+        self.assertNotIn("month-2", stale_ids)
+        self.assertNotIn("month-3", stale_ids)
+        self.assertIn("week-old-dup", stale_ids)
+        self.assertIn("too-old", stale_ids)

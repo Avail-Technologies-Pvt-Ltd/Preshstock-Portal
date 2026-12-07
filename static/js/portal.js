@@ -612,6 +612,47 @@ async function loadOverview(populateBranches = false) {
         )
         .join("")
     : `<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">No paired tablets yet.</td></tr>`;
+
+  const backups = data.cloudBackups || [];
+  const cbCards = document.getElementById("cloudBackupsCards");
+  if (cbCards) {
+    cbCards.innerHTML = backups.length
+      ? backups
+          .map(
+            (b) => `
+      <div class="p-4 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-semibold text-slate-900 text-sm truncate">${esc(b.fileName)}</p>
+          <p class="text-xs text-slate-500">${esc(b.branchCode)}-${esc(b.terminalCode)} • ${Math.max(1, Math.round((b.sizeBytes || 0) / 1024))} KB • v${b.schemaVersion}</p>
+          <p class="text-[11px] text-slate-400">${b.uploadedAt ? new Date(b.uploadedAt).toLocaleString() : ""}</p>
+        </div>
+        <a href="${esc(b.downloadUrl)}" class="rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 text-xs font-semibold shrink-0">Download</a>
+      </div>`
+          )
+          .join("")
+      : `<div class="p-6 text-center text-sm text-slate-400">No cloud database backups uploaded yet.</div>`;
+  }
+
+  const cbBody = document.getElementById("cloudBackupsBody");
+  if (cbBody) {
+    cbBody.innerHTML = backups.length
+      ? backups
+          .map(
+            (b) => `
+      <tr class="hover:bg-slate-50">
+        <td class="px-4 py-3">${esc(b.branchCode)} - ${esc(b.terminalCode)} (${esc(b.deviceName)})</td>
+        <td class="px-4 py-3 font-mono text-xs">${esc(b.fileName)}</td>
+        <td class="px-4 py-3"><span class="rounded-full bg-emerald-50 text-emerald-700 px-2.5 py-0.5 text-xs font-semibold">${esc(b.triggerType)}</span></td>
+        <td class="px-4 py-3 text-slate-700">${Math.max(1, Math.round((b.sizeBytes || 0) / 1024))} KB (v${b.schemaVersion})</td>
+        <td class="px-4 py-3 text-slate-600">${b.uploadedAt ? new Date(b.uploadedAt).toLocaleString() : ""}</td>
+        <td class="px-4 py-3 text-right">
+          <a href="${esc(b.downloadUrl)}" class="inline-flex items-center rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 text-xs font-semibold">Download ZIP</a>
+        </td>
+      </tr>`
+          )
+          .join("")
+      : `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No cloud database backups uploaded yet.</td></tr>`;
+  }
 }
 
 document.querySelectorAll(".op-tab-btn").forEach((btn) => {

@@ -1,3 +1,4 @@
+import os
 import uuid
 from django.db import models
 from companies.models import Branch, Terminal
@@ -123,3 +124,26 @@ class SyncedSaleTransaction(models.Model):
     class Meta:
         unique_together = [("branch", "receipt_number")]
         ordering = ["-sold_at"]
+
+
+def terminal_backup_upload_path(instance, filename):
+    safe_name = os.path.basename(filename or "backup.zip")
+    branch_code = getattr(getattr(instance, "branch", None), "code", "branch")
+    terminal_code = getattr(getattr(instance, "terminal", None), "code", "T01")
+    return f"tenant_backups/{branch_code}/{terminal_code}/{safe_name}"
+
+
+class TerminalDatabaseBackup(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="db_backups")
+    terminal = models.ForeignKey(Terminal, on_delete=models.CASCADE, related_name="db_backups")
+    file_name = models.CharField(max_length=255)
+    backup_file = models.FileField(upload_to=terminal_backup_upload_path)
+    schema_version = models.IntegerField(default=1)
+    size_bytes = models.BigIntegerField(default=0)
+    checksum_sha256 = models.CharField(max_length=128, blank=True, default="")
+    trigger_type = models.CharField(max_length=32, default="AUTO_CLOUD")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at"]

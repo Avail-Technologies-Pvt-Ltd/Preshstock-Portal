@@ -4,6 +4,7 @@ from .views import (
     RedeemSubscriptionKeyView,
     SyncCatalogDeltaView,
     SyncCompletePasswordResetView,
+    SyncDatabaseBackupView,
     SyncExpensesView,
     SyncOtpVerifyView,
     SyncStaffView,
@@ -23,6 +24,7 @@ urlpatterns = [
     path("otp-verify", SyncOtpVerifyView.as_view(), name="sync-otp-verify"),
     path("staff", SyncStaffView.as_view(), name="sync-staff"),
     path("staff/complete-reset", SyncCompletePasswordResetView.as_view(), name="sync-staff-complete-reset"),
+    path("backup", SyncDatabaseBackupView.as_view(), name="sync-backup"),
     path("subscription", SyncSubscriptionView.as_view(), name="sync-subscription"),
     path("subscription/redeem", RedeemSubscriptionKeyView.as_view(), name="sync-subscription-redeem"),
 ]

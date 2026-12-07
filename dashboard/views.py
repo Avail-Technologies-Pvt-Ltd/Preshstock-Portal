@@ -11,13 +11,20 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.http import JsonResponse
+from django.http import FileResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 from catalog.models import Category, Product
 from companies.models import Branch, PairingCode, Terminal
-from sync_gateway.models import BranchStockValuation, DailySalesSummary, SyncedBatchAlert, SyncedExpense, SyncedSaleTransaction
+from sync_gateway.models import (
+    BranchStockValuation,
+    DailySalesSummary,
+    SyncedBatchAlert,
+    SyncedExpense,
+    SyncedSaleTransaction,
+    TerminalDatabaseBackup,
+)
 from tenants.models import TenantMembership
 
 
@@ -197,6 +204,7 @@ def _portal_overview_impl(request):
     expenses_qs = SyncedExpense.objects.filter(expense_date__gte=since_date).select_related("branch").order_by("-expense_date", "-recorded_at")
     transactions_qs = SyncedSaleTransaction.objects.filter(sold_at__date__gte=since_date).select_related("branch", "terminal").order_by("-sold_at")
     batch_alerts_qs = SyncedBatchAlert.objects.filter(remaining_base_qty__gt=0).select_related("branch").order_by("expiry_date")
+    backups_qs = TerminalDatabaseBackup.objects.all().select_related("branch", "terminal").order_by("-uploaded_at")
 
     target_branch = None
     if membership.branch_code:
@@ -213,6 +221,7 @@ def _portal_overview_impl(request):
         expenses_qs = expenses_qs.filter(branch=target_branch)
         transactions_qs = transactions_qs.filter(branch=target_branch)
         batch_alerts_qs = batch_alerts_qs.filter(branch=target_branch)
+        backups_qs = backups_qs.filter(branch=target_branch)
 
     summaries_list = list(summaries_qs)
     valuations_list = list(valuations_qs)
@@ -480,6 +489,23 @@ def _portal_overview_impl(request):
                 }
                 for t in terminals_qs
             ],
+            "cloudBackups": [
+                {
+                    "id": str(b.id),
+                    "fileName": b.file_name,
+                    "branchCode": b.branch.code,
+                    "branchName": b.branch.name,
+                    "terminalCode": b.terminal.code,
+                    "deviceName": b.terminal.device_name,
+                    "schemaVersion": b.schema_version,
+                    "sizeBytes": b.size_bytes,
+                    "checksumSha256": b.checksum_sha256,
+                    "triggerType": b.trigger_type,
+                    "uploadedAt": b.uploaded_at.isoformat(),
+                    "downloadUrl": f"/api/portal/backups/{b.id}/download/",
+                }
+                for b in backups_qs[:30]
+            ],
             "summaries": [
                 {
                     "id": str(s.id),
@@ -641,4 +667,24 @@ def upsert_product_api(request):
     return JsonResponse(
         {"error": "Online portal is read-only inside tenants. Manage catalog and prices from your POS tablet."},
         status=403,
+    )
+
+
+@_api_login_required
+@require_GET
+def download_cloud_backup_api(request, backup_id):
+    membership = _membership_for(request)
+    if not membership:
+        return JsonResponse({"error": "No membership for this tenant"}, status=403)
+    backup = TerminalDatabaseBackup.objects.select_related("branch", "terminal").filter(id=backup_id).first()
+    if not backup:
+        return JsonResponse({"error": "Backup not found"}, status=404)
+    if membership.branch_code and backup.branch.code != membership.branch_code:
+        return JsonResponse({"error": "Forbidden for this branch"}, status=403)
+    if not backup.backup_file:
+        return JsonResponse({"error": "Backup file missing on server"}, status=404)
+    return FileResponse(
+        backup.backup_file.open("rb"),
+        as_attachment=True,
+        filename=backup.file_name or f"freshstock_backup_{backup.id}.zip",
     )

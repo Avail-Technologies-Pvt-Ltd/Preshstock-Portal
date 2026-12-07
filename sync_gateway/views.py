@@ -1,5 +1,7 @@
+import hashlib
+import os
 import secrets
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
 from django.db import transaction
@@ -8,6 +10,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from django_tenants.utils import schema_context
 from rest_framework import status
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,7 +18,15 @@ from catalog.models import Category, Product
 from companies.models import PairingCode, TabletStaff, Terminal, hash_token
 from tenants.models import Company, SubscriptionKey, TenantMembership
 from .authentication import TerminalTokenAuthentication
-from .models import BranchStockValuation, DailySalesSummary, ShiftSummary, SyncedBatchAlert, SyncedExpense, SyncedSaleTransaction
+from .models import (
+    BranchStockValuation,
+    DailySalesSummary,
+    ShiftSummary,
+    SyncedBatchAlert,
+    SyncedExpense,
+    SyncedSaleTransaction,
+    TerminalDatabaseBackup,
+)
 
 
 class PairTerminalView(APIView):
@@ -755,3 +766,129 @@ class RedeemSubscriptionKeyView(APIView):
                         "subscription": comp.subscription_snapshot(),
                     }
                 )
+
+
+class SyncDatabaseBackupView(APIView):
+    authentication_classes = [TerminalTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        terminal: Terminal = request.auth
+        tenant = getattr(request, "tenant", None)
+        uploaded = request.FILES.get("backupFile")
+        if not uploaded:
+            return Response({"error": "backupFile is required"}, status=status.HTTP_400_BAD_REQUEST)
+        if uploaded.size <= 0:
+            return Response({"error": "Uploaded backup file is empty"}, status=status.HTTP_400_BAD_REQUEST)
+        if uploaded.size > 150 * 1024 * 1024:
+            return Response({"error": "Backup file exceeds 150 MB limit"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Verify ZIP (PK) or SQLite header before persisting
+        pos = uploaded.tell() if hasattr(uploaded, "tell") else 0
+        head = uploaded.read(16)
+        if hasattr(uploaded, "seek"):
+            uploaded.seek(pos)
+        is_zip = head[:2] == b"PK"
+        is_sqlite = head[:15] == b"SQLite format 3"
+        if not (is_zip or is_sqlite):
+            return Response({"error": "Invalid backup file format (expected ZIP or SQLite DB)"}, status=status.HTTP_400_BAD_REQUEST)
+
+        sha256_input = str(request.data.get("checksumSha256", "")).strip()
+        if not sha256_input:
+            hasher = hashlib.sha256()
+            for chunk in uploaded.chunks():
+                hasher.update(chunk)
+            sha256_input = hasher.hexdigest()
+            if hasattr(uploaded, "seek"):
+                uploaded.seek(0)
+
+        try:
+            schema_version = max(1, int(request.data.get("schemaVersion", 1)))
+        except (TypeError, ValueError):
+            schema_version = 1
+
+        file_name = os.path.basename(str(request.data.get("fileName") or uploaded.name or "freshstock_backup.zip")).strip()
+        trigger_type = str(request.data.get("triggerType", "AUTO_CLOUD")).strip().upper()[:32] or "AUTO_CLOUD"
+
+        with transaction.atomic():
+            terminal.last_seen_at = timezone.now()
+            terminal.save(update_fields=["last_seen_at"])
+            backup = TerminalDatabaseBackup.objects.create(
+                branch=terminal.branch,
+                terminal=terminal,
+                file_name=file_name[:255],
+                backup_file=uploaded,
+                schema_version=schema_version,
+                size_bytes=uploaded.size,
+                checksum_sha256=sha256_input[:128],
+                trigger_type=trigger_type,
+            )
+            stale = select_stale_terminal_backups(
+                TerminalDatabaseBackup.objects.filter(terminal=terminal).order_by("-uploaded_at"),
+                now=timezone.now(),
+            )
+            for old in stale:
+                if old.backup_file:
+                    old.backup_file.delete(save=False)
+                old.delete()
+
+        return Response(
+            {
+                "ok": True,
+                "backupId": str(backup.id),
+                "fileName": backup.file_name,
+                "sizeBytes": backup.size_bytes,
+                "schemaVersion": backup.schema_version,
+                "checksumSha256": backup.checksum_sha256,
+                "uploadedAt": backup.uploaded_at.isoformat(),
+                "cloudRetentionPolicy": "Daily (7d), Weekly (5w), Monthly (3+ months)",
+                "subscription": tenant.subscription_snapshot() if tenant else None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+def select_stale_terminal_backups(backups_desc, now=None):
+    """
+    Grandfather-Father-Son (GFS) cloud backup retention per terminal:
+    - Always keeps the newest 4 uploads (today / intraday)
+    - Keeps 1 backup per calendar day for the last 7 days (day-old coverage)
+    - Keeps 1 backup per ISO week for the last 5 weeks (week-old coverage)
+    - Keeps 1 backup per calendar month for the last 110 days (~3+ months coverage)
+    """
+    ref_now = now or timezone.now()
+    day_cutoff = ref_now - timedelta(days=7)
+    week_cutoff = ref_now - timedelta(days=35)
+    month_cutoff = ref_now - timedelta(days=110)
+
+    seen_days = set()
+    seen_weeks = set()
+    seen_months = set()
+    stale = []
+
+    for idx, b in enumerate(backups_desc):
+        ts = getattr(b, "uploaded_at", None) or ref_now
+        keep = False
+        if idx < 4:
+            keep = True
+        if ts >= day_cutoff:
+            day_key = ts.date()
+            if day_key not in seen_days:
+                seen_days.add(day_key)
+                keep = True
+        if ts >= week_cutoff:
+            iso = ts.isocalendar()
+            week_key = (iso[0], iso[1])
+            if week_key not in seen_weeks:
+                seen_weeks.add(week_key)
+                keep = True
+        if ts >= month_cutoff:
+            month_key = (ts.year, ts.month)
+            if month_key not in seen_months:
+                seen_months.add(month_key)
+                keep = True
+        if not keep:
+            stale.append(b)
+
+    return stale
