@@ -160,6 +160,44 @@ function renderBranches() {
     : `<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">No paired tablets yet.</td></tr>`;
 }
 
+function renderStaffOtpTable() {
+  const sel = document.getElementById("otpTenantSelect");
+  const body = document.getElementById("adminStaffOtpBody");
+  if (!sel || !body) return;
+  const schema = sel.value || adminData.tenants[0]?.schemaName || "";
+  const t = adminData.tenants.find((x) => x.schemaName === schema);
+  if (!t) {
+    body.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Select a tenant to view POS users.</td></tr>`;
+    return;
+  }
+  const staffList = t.tabletStaff || [];
+  body.innerHTML = staffList.length
+    ? staffList
+        .map((s) => {
+          const otpBadge = s.otpPending
+            ? `<span class="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[11px] font-bold">OTP Pending</span>`
+            : `<span class="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[11px]">Normal Login</span>`;
+          const syncBadge = s.portalSyncEnabled
+            ? `<span class="rounded-full bg-blue-50 text-blue-700 px-2 py-0.5 text-[11px] font-semibold">Synced</span>`
+            : `<span class="rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-[11px]">Local Only</span>`;
+          return `
+        <tr class="hover:bg-slate-50">
+          <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-900">@${esc(s.username || "-")}</td>
+          <td class="px-4 py-3 text-sm font-medium text-slate-800">${esc(s.fullName)}</td>
+          <td class="px-4 py-3 text-xs text-slate-600">${esc(s.role)}${s.branchCode ? ` • ${esc(s.branchCode)}` : ""}</td>
+          <td class="px-4 py-3 space-x-1 whitespace-nowrap">${syncBadge} ${otpBadge}</td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <button onclick="restorePosUserOtp('${esc(t.schemaName)}', '${esc(s.id)}', '${esc(s.username)}', '${esc(s.fullName)}')"
+              class="rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1.5 text-xs font-semibold">
+              Restore Password (OTP)
+            </button>
+          </td>
+        </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No synced POS staff found for this tenant yet. Use "+ Issue OTP by Username" for any local account.</td></tr>`;
+}
+
 function renderUsers() {
   const body = document.getElementById("adminUsersBody");
   body.innerHTML = adminData.users.length
@@ -203,8 +241,19 @@ function renderUsers() {
 
 async function loadAdminOverview() {
   adminData = await adminFetch("/api/public/admin/overview/");
+  const otpSel = document.getElementById("otpTenantSelect");
+  if (otpSel) {
+    const prev = otpSel.value;
+    otpSel.innerHTML = adminData.tenants
+      .map((t) => `<option value="${esc(t.schemaName)}">${esc(t.name)} (${esc(t.schemaName)})</option>`)
+      .join("");
+    if (prev && adminData.tenants.some((t) => t.schemaName === prev)) {
+      otpSel.value = prev;
+    }
+  }
   renderTenants();
   renderUsers();
+  renderStaffOtpTable();
   renderReleases();
 }
 
@@ -252,7 +301,7 @@ window.openSubscriptionModal = async (schemaName) => {
         </div>
         <div class="flex items-center gap-2">
           <input id="subApplyNow" type="checkbox" checked class="rounded border-slate-300" />
-          <label for="subApplyNow" class="text-xs font-semibold text-slate-700">Apply days immediately (updates tablet on next ping)</label>
+          <label for="subApplyNow" class="text-xs font-semibold text-slate-700">Apply days immediately (otherwise tablet grabs &amp; applies automatically on next sync)</label>
         </div>
         ${recentKeysHtml}
       </div>`,
@@ -275,7 +324,7 @@ window.openSubscriptionModal = async (schemaName) => {
     await Swal.fire({
       icon: "success",
       title: `Token: ${res.keyCode}`,
-      html: `<p class="text-sm">+${res.durationDays} days ${res.isRedeemed ? "applied immediately" : "ready for redemption"}.<br/>New expiry: <b>${esc((res.subscription?.subscriptionEndsAt || "").slice(0, 10))}</b></p>`,
+      html: `<p class="text-sm">+${res.durationDays} days ${res.isRedeemed ? "applied immediately" : "queued for automatic tablet pickup on next Portal sync"}.<br/>New expiry: <b>${esc((res.subscription?.subscriptionEndsAt || "").slice(0, 10))}</b></p>`,
     });
     await loadAdminOverview();
   } catch (err) {
@@ -337,6 +386,37 @@ window.removeMembership = async (userId, schemaName) => {
     await loadAdminOverview();
   } catch (err) {
     Swal.fire({ icon: "error", title: "Error", text: err.message });
+  }
+};
+
+window.restorePosUserOtp = async (schemaName, staffId, username, fullName) => {
+  const confirm = await Swal.fire({
+    title: "Restore POS Password with OTP?",
+    html: `<p class="text-sm text-slate-600">Generate a temporary 6-digit OTP for <b>${esc(fullName || username)}</b> (<code>@${esc(username)}</code>) in <b>${esc(schemaName)}</b>. They will be forced to create a new password after logging in with this OTP.</p>`,
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonColor: "#be123c",
+    confirmButtonText: "Generate 6-Digit OTP",
+  });
+  if (!confirm.isConfirmed) return;
+  try {
+    const res = await adminFetch(`/api/public/admin/tenants/${encodeURIComponent(schemaName)}/staff-otp/`, {
+      method: "POST",
+      body: JSON.stringify({ staffId, username }),
+    });
+    await Swal.fire({
+      icon: "success",
+      title: `OTP Issued for @${esc(res.username)}`,
+      html: `
+        <div class="space-y-3 text-center">
+          <p class="text-xs text-slate-600">Tell <b>${esc(res.fullName)}</b> to enter their username <code>${esc(res.username)}</code> and this temporary OTP in the FreshStock POS app:</p>
+          <div class="rounded-xl bg-slate-900 text-white py-3 px-4 font-mono text-2xl font-bold tracking-widest select-all">${esc(res.otpCode)}</div>
+          <p class="text-[11px] text-slate-500">Valid for 24 hours. Immediately after signing in, the app will prompt them to create a new password.</p>
+        </div>`,
+    });
+    await loadAdminOverview();
+  } catch (err) {
+    Swal.fire({ icon: "error", title: "OTP Error", text: err.message });
   }
 };
 
@@ -689,6 +769,57 @@ document.getElementById("publishReleaseBtn")?.addEventListener("click", async ()
 });
 
 document.getElementById("adminTenantSelect").addEventListener("change", renderBranches);
+document.getElementById("otpTenantSelect")?.addEventListener("change", renderStaffOtpTable);
+document.getElementById("issueUsernameOtpBtn")?.addEventListener("click", async () => {
+  const schema = document.getElementById("otpTenantSelect")?.value || "";
+  if (!schema) {
+    Swal.fire({ icon: "warning", title: "No Tenant", text: "Create or select a tenant first." });
+    return;
+  }
+  const { value: form } = await Swal.fire({
+    title: `Issue POS OTP (${schema})`,
+    html: `
+      <div class="space-y-3 text-left text-sm">
+        <p class="text-xs text-slate-500">Enter the exact POS username the caller uses on their tablet.</p>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">POS Username</label>
+          <input id="otpTargetUser" class="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="e.g. cashier or owner@shop.co.zw" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name (optional)</label>
+          <input id="otpTargetName" class="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="e.g. Tendai Moyo" />
+        </div>
+      </div>`,
+    showCancelButton: true,
+    confirmButtonColor: "#be123c",
+    confirmButtonText: "Generate 6-Digit OTP",
+    preConfirm: () => ({
+      username: document.getElementById("otpTargetUser").value.trim().toLowerCase(),
+      fullName: document.getElementById("otpTargetName").value.trim(),
+      createIfMissing: true,
+    }),
+  });
+  if (!form || !form.username) return;
+  try {
+    const res = await adminFetch(`/api/public/admin/tenants/${encodeURIComponent(schema)}/staff-otp/`, {
+      method: "POST",
+      body: JSON.stringify(form),
+    });
+    await Swal.fire({
+      icon: "success",
+      title: `OTP Issued for @${esc(res.username)}`,
+      html: `
+        <div class="space-y-3 text-center">
+          <p class="text-xs text-slate-600">Tell <b>${esc(res.fullName)}</b> to log in on the FreshStock POS app with username <code>${esc(res.username)}</code> and OTP:</p>
+          <div class="rounded-xl bg-slate-900 text-white py-3 px-4 font-mono text-2xl font-bold tracking-widest select-all">${esc(res.otpCode)}</div>
+          <p class="text-[11px] text-slate-500">Valid for 24 hours. They will immediately be prompted to create a new password.</p>
+        </div>`,
+    });
+    await loadAdminOverview();
+  } catch (err) {
+    Swal.fire({ icon: "error", title: "OTP Error", text: err.message });
+  }
+});
 
 loadAdminOverview().catch((err) => {
   Swal.fire({ icon: "error", title: "Admin Load Error", text: err.message });

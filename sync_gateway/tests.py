@@ -532,3 +532,270 @@ class FreshStockTenantTests(FastTenantTestCase):
 
         with schema_context("public"):
             su.delete()
+
+    def test_sync_staff_selective_sync_and_removal(self):
+        client = TenantClient(self.tenant)
+        with schema_context(self.tenant.schema_name):
+            from companies.models import TabletStaff
+
+            res1 = client.post(
+                "/api/v1/sync/staff",
+                data=json.dumps(
+                    {
+                        "syncedUsers": [
+                            {
+                                "id": "user-owner-abc123",
+                                "username": "rudo",
+                                "fullName": "Rudo Mupfumi",
+                                "role": "OWNER",
+                                "pinHash": "9999",
+                                "isActive": True,
+                                "isTenantCreator": True,
+                            },
+                            {
+                                "id": "user-teller-1",
+                                "username": "cashier1",
+                                "fullName": "Chipo Teller",
+                                "role": "TELLER",
+                                "pinHash": "0000",
+                                "isActive": True,
+                                "isTenantCreator": False,
+                            },
+                            {
+                                "id": "user-recovery-avail",
+                                "username": "info@avail.co.zw",
+                                "fullName": "Recovery",
+                                "role": "SYSTEM_ADMIN",
+                                "pinHash": "ignored",
+                                "isActive": True,
+                            },
+                        ],
+                        "removedUserIds": [],
+                    }
+                ),
+                content_type="application/json",
+                HTTP_X_DEVICE_TOKEN="token-a1",
+            )
+            self.assertEqual(res1.status_code, 200)
+            self.assertEqual(res1.json()["synced"], 2)
+            self.assertFalse(TabletStaff.objects.filter(username="info@avail.co.zw").exists())
+            creator = TabletStaff.objects.get(external_id="user-owner-abc123")
+            self.assertTrue(creator.is_tenant_creator)
+            self.assertTrue(creator.portal_sync_enabled)
+
+            # Catalog pull includes synced staff and marks isTenantCreator / syncToPortal
+            cat_res = client.get("/api/v1/sync/catalog?since=0", HTTP_X_DEVICE_TOKEN="token-a1")
+            self.assertEqual(cat_res.status_code, 200)
+            pulled_ids = {u["id"] for u in cat_res.json()["users"]}
+            self.assertIn("user-owner-abc123", pulled_ids)
+            self.assertIn("user-teller-1", pulled_ids)
+
+            # Removing sync permission for cashier disables portal sync & excludes from catalog pull
+            res2 = client.post(
+                "/api/v1/sync/staff",
+                data=json.dumps({"syncedUsers": [], "removedUserIds": ["user-teller-1"]}),
+                content_type="application/json",
+                HTTP_X_DEVICE_TOKEN="token-a1",
+            )
+            self.assertEqual(res2.status_code, 200)
+            self.assertEqual(res2.json()["removed"], 1)
+            teller = TabletStaff.objects.get(external_id="user-teller-1")
+            self.assertFalse(teller.portal_sync_enabled)
+            self.assertFalse(teller.is_active)
+            cat_res2 = client.get("/api/v1/sync/catalog?since=0", HTTP_X_DEVICE_TOKEN="token-a1")
+            pulled_ids2 = {u["id"] for u in cat_res2.json()["users"]}
+            self.assertIn("user-owner-abc123", pulled_ids2)
+            self.assertNotIn("user-teller-1", pulled_ids2)
+
+    def test_online_alerts_and_superuser_otp_flow(self):
+        client = TenantClient(self.tenant)
+        pub_client = self.client
+        exp_ms = int((timezone.now() + timedelta(days=3)).timestamp() * 1000)
+
+        # Sync valuations with lowStockBaseQty and expiring batch alerts
+        val_res = client.post(
+            "/api/v1/sync/stock-valuations",
+            data=json.dumps(
+                {
+                    "asOfTimestamp": int(timezone.now().timestamp() * 1000),
+                    "valuations": [
+                        {
+                            "productId": "p-low-1",
+                            "productName": "Beef T-Bone",
+                            "baseUom": "KG",
+                            "qtyOnHandMilli": 4000,
+                            "stockCostValueCents": 2400,
+                            "stockRetailValueCents": 4800,
+                            "activeBatchCount": 1,
+                            "lowStockBaseQty": 10000,
+                        }
+                    ],
+                    "batchAlerts": [
+                        {
+                            "batchId": "b-exp-1",
+                            "productId": "p-low-1",
+                            "productName": "Beef T-Bone",
+                            "batchCode": "BR01-B001",
+                            "baseUom": "KG",
+                            "remainingBaseQty": 4000,
+                            "expiryDateMillis": exp_ms,
+                        }
+                    ],
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN="token-a1",
+        )
+        self.assertEqual(val_res.status_code, 200)
+
+        # Overview includes both Expiry & Low Stock alerts
+        self.assertTrue(client.login(username="owner@prime.com", password="pw"))
+        ov_res = client.get("/api/portal/overview/?days=30")
+        self.assertEqual(ov_res.status_code, 200)
+        ov_json = ov_res.json()
+        self.assertEqual(ov_json["alertsSummary"]["expiry"], 1)
+        self.assertEqual(ov_json["alertsSummary"]["lowStock"], 1)
+
+        # Superuser issues 6-digit OTP for POS staff -> tablet verifies OTP -> sets new password
+        su = User.objects.create_superuser(username="su2@avail.co.zw", email="su2@avail.co.zw", password="supw")
+        self.assertTrue(pub_client.login(username="su2@avail.co.zw", password="supw"))
+        otp_res = pub_client.post(
+            f"/api/public/admin/tenants/{self.tenant.schema_name}/staff-otp/",
+            data=json.dumps({"username": "cashier99", "fullName": "Chipo", "createIfMissing": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(otp_res.status_code, 200)
+        otp_code = otp_res.json()["otpCode"]
+        self.assertEqual(len(otp_code), 6)
+
+        verify_res = client.post(
+            "/api/v1/sync/otp-verify",
+            data=json.dumps({"username": "cashier99", "otp": otp_code}),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN="token-a1",
+        )
+        self.assertEqual(verify_res.status_code, 200)
+        self.assertTrue(verify_res.json()["user"]["mustChangePassword"])
+
+        done_res = client.post(
+            "/api/v1/sync/staff/complete-reset",
+            data=json.dumps({"username": "cashier99", "newPassword": "newpass99"}),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN="token-a1",
+        )
+        self.assertEqual(done_res.status_code, 200)
+
+        # Old OTP is now rejected
+        recheck_res = client.post(
+            "/api/v1/sync/otp-verify",
+            data=json.dumps({"username": "cashier99", "otp": otp_code}),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN="token-a1",
+        )
+        self.assertEqual(recheck_res.status_code, 401)
+
+        # Named token generation and automatic Portal pickup via GET /api/v1/sync/subscription
+        from tenants.models import SubscriptionKey
+
+        pending_res = pub_client.post(
+            f"/api/public/admin/tenants/{self.tenant.schema_name}/subscription-keys/",
+            data=json.dumps({"planLabel": "Monthly", "durationDays": 30, "applyNow": False}),
+            content_type="application/json",
+        )
+        self.assertEqual(pending_res.status_code, 201)
+        token_name = pending_res.json()["keyCode"]
+        self.assertFalse(token_name.startswith("FS-"))
+        self.assertTrue(token_name.isalpha())
+
+        grab_res = client.get("/api/v1/sync/subscription", HTTP_X_DEVICE_TOKEN="token-a1")
+        self.assertEqual(grab_res.status_code, 200)
+        grab_json = grab_res.json()
+        self.assertEqual(len(grab_json["grabbedTokens"]), 1)
+        self.assertEqual(grab_json["grabbedTokens"][0]["keyCode"], token_name)
+        self.assertEqual(grab_json["latestTokenCode"], token_name)
+        with schema_context("public"):
+            self.assertTrue(SubscriptionKey.objects.get(key_code=token_name).is_redeemed)
+            su.delete()
+
+    def test_expenses_incurred_and_paid_overview_and_analytics(self):
+        client = TenantClient(self.tenant)
+        today_str = timezone.now().date().isoformat()
+        exp_res = client.post(
+            "/api/v1/sync/expenses",
+            data=json.dumps(
+                {
+                    "expenses": [
+                        {
+                            "id": "exp-1",
+                            "item": "Cold Room Power",
+                            "category": "Utilities",
+                            "amountCents": 15000,
+                            "paidCents": 5000,
+                            "status": "PARTIAL",
+                            "expenseDate": today_str,
+                        },
+                        {
+                            "id": "exp-2",
+                            "item": "Packaging Bags",
+                            "category": "Packaging",
+                            "amountCents": 4000,
+                            "paidCents": 4000,
+                            "status": "PAID",
+                            "expenseDate": today_str,
+                        },
+                    ]
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN="token-a1",
+        )
+        self.assertEqual(exp_res.status_code, 200)
+        self.assertTrue(client.login(username="owner@prime.com", password="pw"))
+        ov = client.get("/api/portal/overview/?days=30").json()
+        self.assertEqual(ov["kpis"]["totalExpensesCents"], 19000)
+        self.assertEqual(ov["kpis"]["totalExpensesPaidCents"], 9000)
+        self.assertEqual(ov["kpis"]["totalExpensesUnpaidCents"], 10000)
+        self.assertEqual(len(ov["analytics"]["expenseTrend"]), 1)
+        self.assertEqual(len(ov["analytics"]["expenseCategoryBreakdown"]), 2)
+
+    def test_synced_user_with_django_pbkdf2_hash_works_on_portal_login(self):
+        from django.contrib.auth.hashers import make_password
+
+        client = TenantClient(self.tenant)
+        pbkdf_hash = make_password("secret5566")
+        res = client.post(
+            "/api/v1/sync/staff",
+            data=json.dumps(
+                {
+                    "syncedUsers": [
+                        {
+                            "id": "u-local-mgr",
+                            "username": "syncedmgr",
+                            "fullName": "Synced Manager",
+                            "role": "BRANCH_MANAGER",
+                            "pinHash": pbkdf_hash,
+                            "isActive": True,
+                            "isTenantCreator": False,
+                        }
+                    ],
+                    "removedUserIds": [],
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN="token-a1",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(client.login(username="syncedmgr", password="secret5566"))
+        ov_res = client.get("/api/portal/overview/?days=30")
+        self.assertEqual(ov_res.status_code, 200)
+
+        # Revoking sync deactivates Portal access for this tenant
+        res_off = client.post(
+            "/api/v1/sync/staff",
+            data=json.dumps({"syncedUsers": [], "removedUserIds": ["u-local-mgr"]}),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN="token-a1",
+        )
+        self.assertEqual(res_off.status_code, 200)
+        ov_res2 = client.get("/api/portal/overview/?days=30")
+        self.assertEqual(ov_res2.status_code, 403)

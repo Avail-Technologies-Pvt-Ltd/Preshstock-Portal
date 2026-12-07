@@ -67,18 +67,28 @@ class TabletStaff(models.Model):
     """Offline tablet staff PINs managed inside the tenant schema."""
 
     ROLE_CHOICES = [
+        ("SYSTEM_ADMIN", "System Admin"),
         ("OWNER", "Owner"),
+        ("BRANCH_MANAGER", "Branch Manager"),
         ("MANAGER", "Manager"),
+        ("SUPERVISOR", "Supervisor"),
+        ("TELLER", "Teller / Cashier"),
         ("CASHIER", "Cashier"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     branch = models.ForeignKey(Branch, on_delete=models.SET_NULL, null=True, blank=True)
+    external_id = models.CharField(max_length=120, blank=True, default="", db_index=True)
     username = models.CharField(max_length=80, blank=True, default="")
     full_name = models.CharField(max_length=150)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default="CASHIER")
     pin_hash = models.CharField(max_length=128, default="1234")
     is_active = models.BooleanField(default=True)
+    is_tenant_creator = models.BooleanField(default=False)
+    portal_sync_enabled = models.BooleanField(default=True)
+    must_change_password = models.BooleanField(default=False)
+    otp_code = models.CharField(max_length=24, blank=True, default="")
+    otp_expires_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

@@ -7,6 +7,7 @@ from functools import wraps
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.db import transaction
@@ -201,8 +202,10 @@ def register_pos_api(request):
             username=username[:80],
             full_name=owner_name[:150],
             role="OWNER",
-            pin_hash=password[:128],
+            pin_hash=make_password(password),
             is_active=True,
+            is_tenant_creator=True,
+            portal_sync_enabled=True,
         )
         if Category.objects.count() == 0:
             for sort_idx, cat_name in enumerate(["Beef", "Pork", "Poultry", "Sausages & Deli", "Offals"], start=1):
@@ -457,7 +460,7 @@ def admin_overview_api(request):
     tenant_rows = []
     for comp in companies:
         with schema_context(comp.schema_name):
-            from companies.models import Branch, Terminal
+            from companies.models import Branch, TabletStaff, Terminal
 
             branches = [
                 {
@@ -480,6 +483,22 @@ def admin_overview_api(request):
                     "lastSeenAt": t.last_seen_at.isoformat() if t.last_seen_at else None,
                 }
                 for t in Terminal.objects.select_related("branch").order_by("branch__code", "code")
+            ]
+            now_dt = timezone.now()
+            tablet_staff = [
+                {
+                    "id": str(s.id),
+                    "externalId": s.external_id,
+                    "username": s.username,
+                    "fullName": s.full_name,
+                    "role": s.role,
+                    "branchCode": s.branch.code if s.branch else "",
+                    "isActive": s.is_active,
+                    "portalSyncEnabled": s.portal_sync_enabled,
+                    "mustChangePassword": s.must_change_password,
+                    "otpPending": bool(s.must_change_password and s.otp_code and s.otp_expires_at and s.otp_expires_at > now_dt),
+                }
+                for s in TabletStaff.objects.select_related("branch").order_by("full_name")
             ]
 
         tenant_rows.append(
@@ -510,6 +529,7 @@ def admin_overview_api(request):
                 "memberCount": len(memberships_by_company.get(comp.id, [])),
                 "branches": branches,
                 "terminals": terminals,
+                "tabletStaff": tablet_staff,
             }
         )
 
@@ -692,14 +712,14 @@ def admin_update_user_api(request, user_id: int):
     payload = json.loads(request.body.decode("utf-8") or "{}")
     if "isActive" in payload:
         new_active = bool(payload["isActive"])
-        if target.email.lower() == "info@freshstock.co.zw" and not new_active:
+        if target.email.lower() in ("info@avail.co.zw", "info@freshstock.co.zw") and not new_active:
             return JsonResponse({"error": "System recovery account cannot be deactivated"}, status=400)
         if target.id == request.user.id and not new_active:
             return JsonResponse({"error": "You cannot deactivate your own account"}, status=400)
         target.is_active = new_active
     if "isSuperuser" in payload:
         new_super = bool(payload["isSuperuser"])
-        if target.email.lower() == "info@freshstock.co.zw" and not new_super:
+        if target.email.lower() in ("info@avail.co.zw", "info@freshstock.co.zw") and not new_super:
             return JsonResponse({"error": "System recovery account must remain a superuser"}, status=400)
         if target.id == request.user.id and not new_super:
             return JsonResponse({"error": "You cannot remove your own superuser privileges"}, status=400)
@@ -764,6 +784,73 @@ def admin_upsert_membership_api(request, user_id: int):
             "branchCode": membership.branch_code,
         }
     )
+
+
+@_superuser_api_required
+@require_http_methods(["POST"])
+def admin_issue_staff_otp_api(request, schema_name: str):
+    comp = Company.objects.exclude(schema_name="public").filter(schema_name=schema_name).first()
+    if not comp:
+        return JsonResponse({"error": "Tenant not found"}, status=404)
+
+    payload = json.loads(request.body.decode("utf-8") or "{}")
+    staff_id = str(payload.get("staffId") or "").strip()
+    username = str(payload.get("username") or "").strip().lower()
+    full_name = str(payload.get("fullName") or "").strip()
+    create_if_missing = bool(payload.get("createIfMissing", False))
+
+    if not staff_id and not username:
+        return JsonResponse({"error": "Select a user or enter a username"}, status=400)
+    if username in ("info@avail.co.zw", "info@freshstock.co.zw"):
+        return JsonResponse({"error": "System recovery account uses built-in credentials"}, status=400)
+
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = timezone.now() + timedelta(hours=24)
+
+    with schema_context(comp.schema_name):
+        from companies.models import Branch, TabletStaff
+
+        staff = None
+        if staff_id:
+            staff = TabletStaff.objects.filter(id=staff_id).first()
+        if not staff and username:
+            staff = TabletStaff.objects.filter(username__iexact=username).first()
+
+        if not staff:
+            if not create_if_missing or not username:
+                return JsonResponse({"error": "POS user not found in tenant"}, status=404)
+            default_branch = Branch.objects.order_by("code").first()
+            staff = TabletStaff.objects.create(
+                branch=default_branch,
+                username=username[:80],
+                full_name=(full_name or username)[:150],
+                role="TELLER",
+                pin_hash=otp_code,
+                is_active=True,
+                portal_sync_enabled=True,
+                must_change_password=True,
+                otp_code=otp_code,
+                otp_expires_at=expires_at,
+            )
+        else:
+            staff.otp_code = otp_code
+            staff.otp_expires_at = expires_at
+            staff.must_change_password = True
+            staff.is_active = True
+            staff.portal_sync_enabled = True
+            staff.save()
+
+        return JsonResponse(
+            {
+                "id": str(staff.id),
+                "username": staff.username,
+                "fullName": staff.full_name,
+                "role": staff.role,
+                "otpCode": otp_code,
+                "expiresAt": expires_at.isoformat(),
+            },
+            status=200,
+        )
 
 
 @_superuser_api_required

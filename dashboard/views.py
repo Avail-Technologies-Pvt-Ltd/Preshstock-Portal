@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 import uuid
 from collections import defaultdict
 from datetime import timedelta
@@ -16,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 from catalog.models import Category, Product
 from companies.models import Branch, PairingCode, Terminal
-from sync_gateway.models import BranchStockValuation, DailySalesSummary, SyncedExpense, SyncedSaleTransaction
+from sync_gateway.models import BranchStockValuation, DailySalesSummary, SyncedBatchAlert, SyncedExpense, SyncedSaleTransaction
 from tenants.models import TenantMembership
 
 
@@ -195,6 +196,7 @@ def _portal_overview_impl(request):
     terminals_qs = Terminal.objects.all().select_related("branch")
     expenses_qs = SyncedExpense.objects.filter(expense_date__gte=since_date).select_related("branch").order_by("-expense_date", "-recorded_at")
     transactions_qs = SyncedSaleTransaction.objects.filter(sold_at__date__gte=since_date).select_related("branch", "terminal").order_by("-sold_at")
+    batch_alerts_qs = SyncedBatchAlert.objects.filter(remaining_base_qty__gt=0).select_related("branch").order_by("expiry_date")
 
     target_branch = None
     if membership.branch_code:
@@ -210,11 +212,13 @@ def _portal_overview_impl(request):
         terminals_qs = terminals_qs.filter(branch=target_branch)
         expenses_qs = expenses_qs.filter(branch=target_branch)
         transactions_qs = transactions_qs.filter(branch=target_branch)
+        batch_alerts_qs = batch_alerts_qs.filter(branch=target_branch)
 
     summaries_list = list(summaries_qs)
     valuations_list = list(valuations_qs)
     expenses_list = list(expenses_qs[:200])
     transactions_list = list(transactions_qs[:200])
+    batch_alerts_list = list(batch_alerts_qs[:200])
 
     net_sales = sum(_safe_int(s.net_sales_cents) for s in summaries_list)
     fifo_cogs = sum(_safe_int(s.fifo_cogs_cents) for s in summaries_list)
@@ -326,7 +330,99 @@ def _portal_overview_impl(request):
     sell_price_map = {str(p.id): p.sell_price_cents for p in products}
     last_net_sales = profit_trend[-1]["netSalesCents"] if profit_trend else 0
     last_sales_date = profit_trend[-1]["date"] if profit_trend else ""
-    total_expenses_cents = sum(_safe_int(e.amount_cents) for e in expenses_list)
+
+    expense_trend_buckets = defaultdict(lambda: {"incurredCents": 0, "paidCents": 0})
+    expense_cat_buckets = defaultdict(lambda: {"incurredCents": 0, "paidCents": 0})
+    total_expenses_cents = 0
+    total_expenses_paid_cents = 0
+    for e in expenses_list:
+        incurred = _safe_int(e.amount_cents)
+        raw_paid = _safe_int(e.paid_cents)
+        paid = raw_paid if (getattr(e, "status", "PAID") != "PAID" or raw_paid > 0) else incurred
+        paid = min(paid, incurred) if incurred > 0 else paid
+        total_expenses_cents += incurred
+        total_expenses_paid_cents += paid
+        d_key = e.expense_date.isoformat()
+        expense_trend_buckets[d_key]["incurredCents"] += incurred
+        expense_trend_buckets[d_key]["paidCents"] += paid
+        cat_key = str(e.category or "Operations")
+        expense_cat_buckets[cat_key]["incurredCents"] += incurred
+        expense_cat_buckets[cat_key]["paidCents"] += paid
+
+    total_expenses_unpaid_cents = max(0, total_expenses_cents - total_expenses_paid_cents)
+    expense_trend = [
+        {
+            "date": day_key,
+            "label": day_key[5:],
+            **vals,
+        }
+        for day_key, vals in sorted(expense_trend_buckets.items())
+    ]
+    expense_category_breakdown = sorted(
+        [
+            {
+                "category": cat_name,
+                **vals,
+            }
+            for cat_name, vals in expense_cat_buckets.items()
+        ],
+        key=lambda row: row["incurredCents"],
+        reverse=True,
+    )
+
+    now_dt = timezone.now()
+    alerts_list = []
+    for ba in batch_alerts_list:
+        diff_seconds = (ba.expiry_date - now_dt).total_seconds()
+        days_left = math.ceil(diff_seconds / 86400.0)
+        if days_left > 30:
+            continue
+        severity = "CRITICAL" if days_left <= 0 else ("WARNING" if days_left <= 5 else "NOTICE")
+        badge = "EXPIRED" if days_left <= 0 else f"{days_left}d LEFT"
+        alerts_list.append(
+            {
+                "kind": "EXPIRY",
+                "severity": severity,
+                "badgeText": badge,
+                "title": f"{ba.product_name} ({ba.batch_code})",
+                "branchCode": ba.branch.code,
+                "branchName": ba.branch.name,
+                "baseUom": ba.base_uom,
+                "qtyMilli": ba.remaining_base_qty,
+                "expiryDate": ba.expiry_date.date().isoformat(),
+                "detail": f"Batch expires {ba.expiry_date.date().isoformat()}",
+            }
+        )
+
+    for v in valuations_list:
+        threshold = _safe_int(v.low_stock_base_qty) or _safe_int(low_stock_map.get(v.product_id, 0))
+        on_hand = _safe_int(v.qty_on_hand_milli)
+        if on_hand <= 0 or (threshold > 0 and on_hand <= threshold):
+            severity = "CRITICAL" if on_hand <= 0 else ("WARNING" if threshold > 0 and on_hand <= threshold // 2 else "NOTICE")
+            badge = "OUT OF STOCK" if on_hand <= 0 else "LOW STOCK"
+            alerts_list.append(
+                {
+                    "kind": "STOCK",
+                    "severity": severity,
+                    "badgeText": badge,
+                    "title": v.product_name,
+                    "branchCode": v.branch.code,
+                    "branchName": v.branch.name,
+                    "baseUom": v.base_uom,
+                    "qtyMilli": on_hand,
+                    "thresholdMilli": threshold,
+                    "detail": f"Threshold: {(threshold / 1000.0):.3f} {v.base_uom}" if threshold > 0 else "Out of stock",
+                }
+            )
+
+    severity_rank = {"CRITICAL": 0, "WARNING": 1, "NOTICE": 2}
+    alerts_list.sort(key=lambda a: (severity_rank.get(a["severity"], 9), 0 if a["kind"] == "EXPIRY" else 1, a["title"]))
+    alerts_summary = {
+        "total": len(alerts_list),
+        "critical": sum(1 for a in alerts_list if a["severity"] == "CRITICAL"),
+        "expiry": sum(1 for a in alerts_list if a["kind"] == "EXPIRY"),
+        "lowStock": sum(1 for a in alerts_list if a["kind"] == "STOCK"),
+    }
 
     return JsonResponse(
         {
@@ -351,12 +447,16 @@ def _portal_overview_impl(request):
                 "stockCostValueCents": stock_cost,
                 "stockRetailValueCents": stock_retail,
                 "totalExpensesCents": total_expenses_cents,
+                "totalExpensesPaidCents": total_expenses_paid_cents,
+                "totalExpensesUnpaidCents": total_expenses_unpaid_cents,
             },
             "analytics": {
                 "days": days,
                 "profitTrend": profit_trend,
                 "categoryProfit": category_profit,
                 "branchComparison": branch_comparison,
+                "expenseTrend": expense_trend,
+                "expenseCategoryBreakdown": expense_category_breakdown,
             },
             "branches": [
                 {
@@ -417,10 +517,19 @@ def _portal_overview_impl(request):
                     "stockCostValueCents": v.stock_cost_value,
                     "stockRetailValueCents": v.stock_retail_value,
                     "activeBatchCount": v.active_batch_count,
-                    "isLowStock": v.qty_on_hand_milli <= low_stock_map.get(v.product_id, 0),
+                    "lowStockBaseQty": _safe_int(v.low_stock_base_qty) or _safe_int(low_stock_map.get(v.product_id, 0)),
+                    "isLowStock": (
+                        _safe_int(v.qty_on_hand_milli) <= 0
+                        or (
+                            (_safe_int(v.low_stock_base_qty) or _safe_int(low_stock_map.get(v.product_id, 0))) > 0
+                            and _safe_int(v.qty_on_hand_milli) <= (_safe_int(v.low_stock_base_qty) or _safe_int(low_stock_map.get(v.product_id, 0)))
+                        )
+                    ),
                 }
                 for v in valuations_list
             ],
+            "alerts": alerts_list,
+            "alertsSummary": alerts_summary,
             "expenses": [
                 {
                     "id": str(e.id),
@@ -429,6 +538,21 @@ def _portal_overview_impl(request):
                     "item": e.item,
                     "category": e.category,
                     "amountCents": e.amount_cents,
+                    "paidCents": (
+                        _safe_int(e.paid_cents)
+                        if (getattr(e, "status", "PAID") != "PAID" or _safe_int(e.paid_cents) > 0)
+                        else _safe_int(e.amount_cents)
+                    ),
+                    "unpaidCents": max(
+                        0,
+                        _safe_int(e.amount_cents)
+                        - (
+                            _safe_int(e.paid_cents)
+                            if (getattr(e, "status", "PAID") != "PAID" or _safe_int(e.paid_cents) > 0)
+                            else _safe_int(e.amount_cents)
+                        ),
+                    ),
+                    "status": getattr(e, "status", "PAID") or "PAID",
                     "expenseDate": e.expense_date.isoformat(),
                 }
                 for e in expenses_list

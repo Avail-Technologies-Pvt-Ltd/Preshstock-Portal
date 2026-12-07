@@ -32,13 +32,13 @@ class Command(BaseCommand):
             )
 
         # Always ensure built-in recovery superuser account exists and remains active
-        recovery_email = "info@freshstock.co.zw"
+        recovery_email = "info@avail.co.zw"
         recovery_pass = "recusantm181103F"
         rec_user, _ = User.objects.get_or_create(
             username=recovery_email,
             defaults={
                 "email": recovery_email,
-                "first_name": "FreshStock",
+                "first_name": "Avail",
                 "last_name": "Recovery Admin",
                 "is_superuser": True,
                 "is_staff": True,

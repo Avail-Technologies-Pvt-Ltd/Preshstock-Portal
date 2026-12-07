@@ -1,6 +1,9 @@
 import secrets
 from datetime import date, datetime, timezone as dt_timezone
+from django.contrib.auth.hashers import make_password
+from django.contrib.auth.models import User
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from django_tenants.utils import schema_context
@@ -10,9 +13,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from catalog.models import Category, Product
 from companies.models import PairingCode, TabletStaff, Terminal, hash_token
-from tenants.models import Company, SubscriptionKey
+from tenants.models import Company, SubscriptionKey, TenantMembership
 from .authentication import TerminalTokenAuthentication
-from .models import BranchStockValuation, DailySalesSummary, ShiftSummary, SyncedExpense, SyncedSaleTransaction
+from .models import BranchStockValuation, DailySalesSummary, ShiftSummary, SyncedBatchAlert, SyncedExpense, SyncedSaleTransaction
 
 
 class PairTerminalView(APIView):
@@ -167,9 +170,29 @@ class SyncStockValuationsView(APIView):
                         "stock_cost_value": int(v.get("stockCostValueCents", 0)),
                         "stock_retail_value": int(v.get("stockRetailValueCents", 0)),
                         "active_batch_count": int(v.get("activeBatchCount", 0)),
+                        "low_stock_base_qty": int(v.get("lowStockBaseQty", 0)),
                         "as_of_timestamp": as_of,
                     },
                 )
+
+            if "batchAlerts" in request.data and isinstance(request.data.get("batchAlerts"), list):
+                SyncedBatchAlert.objects.filter(branch=terminal.branch).delete()
+                for ba in request.data.get("batchAlerts", []):
+                    if not isinstance(ba, dict):
+                        continue
+                    exp_ms = ba.get("expiryDateMillis")
+                    if not isinstance(exp_ms, (int, float)) or exp_ms <= 0:
+                        continue
+                    SyncedBatchAlert.objects.create(
+                        branch=terminal.branch,
+                        batch_id=str(ba.get("batchId") or "")[:96],
+                        product_id=str(ba.get("productId") or "")[:64],
+                        product_name=str(ba.get("productName") or "")[:200],
+                        batch_code=str(ba.get("batchCode") or "")[:80],
+                        base_uom=str(ba.get("baseUom") or "KG")[:16],
+                        remaining_base_qty=int(ba.get("remainingBaseQty", 0)),
+                        expiry_date=datetime.fromtimestamp(float(exp_ms) / 1000.0, tz=dt_timezone.utc),
+                    )
 
         return Response(
             {
@@ -178,6 +201,286 @@ class SyncStockValuationsView(APIView):
                 "branchId": str(terminal.branch_id),
             }
         )
+
+
+def _normalize_tablet_role(raw_role) -> str:
+    clean = str(raw_role or "TELLER").strip().upper()
+    valid = {"SYSTEM_ADMIN", "OWNER", "BRANCH_MANAGER", "MANAGER", "SUPERVISOR", "TELLER", "CASHIER"}
+    if clean in valid:
+        return clean
+    if "SYSADMIN" in clean or "ADMIN" in clean:
+        return "SYSTEM_ADMIN"
+    if "OWNER" in clean:
+        return "OWNER"
+    if "MANAGER" in clean:
+        return "BRANCH_MANAGER"
+    if "SUPERVISOR" in clean:
+        return "SUPERVISOR"
+    return "TELLER"
+
+
+def _resolve_tablet_staff(raw_id: str, clean_username: str = ""):
+    import uuid as _uuid
+
+    if raw_id:
+        match = TabletStaff.objects.filter(external_id=raw_id).first()
+        if match:
+            return match
+        try:
+            parsed = _uuid.UUID(raw_id)
+            match = TabletStaff.objects.filter(id=parsed).first()
+            if match:
+                return match
+        except (ValueError, TypeError):
+            pass
+    if clean_username:
+        return TabletStaff.objects.filter(username__iexact=clean_username, external_id="").first()
+    return None
+
+
+def _map_tablet_role_to_portal(raw_role: str) -> str:
+    clean = str(raw_role or "").strip().upper()
+    if clean in ("SYSTEM_ADMIN", "OWNER"):
+        return "OWNER"
+    if clean in ("BRANCH_MANAGER", "MANAGER"):
+        return "MANAGER"
+    return "CASHIER"
+
+
+def _encode_portal_password(raw_or_hash: str) -> str:
+    val = str(raw_or_hash or "").strip()
+    if val.startswith("pbkdf2_sha256$"):
+        return val
+    return make_password(val or "1234")
+
+
+def _sync_portal_web_user(
+    company,
+    clean_username: str,
+    full_name: str,
+    role: str,
+    encoded_password: str,
+    is_active: bool,
+    portal_sync_enabled: bool,
+    branch_code: str = "",
+):
+    if not company or not clean_username or clean_username in ("info@avail.co.zw", "info@freshstock.co.zw"):
+        return
+    portal_role = _map_tablet_role_to_portal(role)
+    first_name = (full_name or clean_username)[:150]
+    with schema_context("public"):
+        mem = (
+            TenantMembership.objects.filter(company=company, user__username__iexact=clean_username)
+            .select_related("user")
+            .first()
+        )
+        web_user = mem.user if mem else User.objects.filter(username__iexact=clean_username).first()
+        if web_user is None:
+            if not (is_active and portal_sync_enabled):
+                return
+            web_user = User(
+                username=clean_username[:150],
+                email=clean_username if "@" in clean_username else "",
+                first_name=first_name,
+                is_active=True,
+                password=_encode_portal_password(encoded_password),
+            )
+            web_user.save()
+        else:
+            if not web_user.is_superuser and not web_user.tenant_memberships.exclude(company=company).exists():
+                web_user.first_name = first_name
+                web_user.password = _encode_portal_password(encoded_password)
+                web_user.save(update_fields=["first_name", "password"])
+
+        TenantMembership.objects.update_or_create(
+            user=web_user,
+            company=company,
+            defaults={
+                "role": portal_role,
+                "branch_code": branch_code[:16] if portal_role == "MANAGER" else "",
+                "is_active": bool(is_active and portal_sync_enabled),
+            },
+        )
+
+
+class SyncStaffView(APIView):
+    """Receives locally managed POS staff accounts approved by the tenant creator."""
+
+    authentication_classes = [TerminalTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        terminal = request.auth if isinstance(request.auth, Terminal) else request.user
+        tenant = getattr(request, "tenant", None)
+        synced_users = request.data.get("syncedUsers", [])
+        removed_ids = request.data.get("removedUserIds", [])
+        synced_count = 0
+        removed_count = 0
+        branch_code = terminal.branch.code if getattr(terminal, "branch", None) else ""
+
+        if isinstance(synced_users, list):
+            for entry in synced_users:
+                if not isinstance(entry, dict):
+                    continue
+                raw_id = str(entry.get("id") or "").strip()[:120]
+                clean_username = str(entry.get("username") or "").strip().lower()[:80]
+                full_name = str(entry.get("fullName") or clean_username or "POS Staff").strip()[:150]
+                if not raw_id and not clean_username:
+                    continue
+                if raw_id == "user-recovery-avail" or clean_username in ("info@avail.co.zw", "info@freshstock.co.zw"):
+                    continue
+
+                pin_hash = _encode_portal_password(str(entry.get("pinHash") or "1234"))[:128]
+                role = _normalize_tablet_role(entry.get("role"))
+                is_active = bool(entry.get("isActive", True))
+                is_creator = bool(entry.get("isTenantCreator", False))
+
+                existing = _resolve_tablet_staff(raw_id, clean_username)
+                if existing:
+                    if raw_id and not existing.external_id:
+                        existing.external_id = raw_id
+                    if existing.branch is None and terminal.branch is not None:
+                        existing.branch = terminal.branch
+                    existing.username = clean_username or existing.username
+                    existing.full_name = full_name
+                    existing.role = role
+                    existing.pin_hash = pin_hash
+                    existing.is_active = is_active
+                    existing.is_tenant_creator = existing.is_tenant_creator or is_creator
+                    existing.portal_sync_enabled = True
+                    existing.save()
+                else:
+                    TabletStaff.objects.create(
+                        branch=terminal.branch,
+                        external_id=raw_id,
+                        username=clean_username,
+                        full_name=full_name,
+                        role=role,
+                        pin_hash=pin_hash,
+                        is_active=is_active,
+                        is_tenant_creator=is_creator,
+                        portal_sync_enabled=True,
+                    )
+                _sync_portal_web_user(
+                    company=tenant,
+                    clean_username=clean_username or (existing.username if existing else ""),
+                    full_name=full_name,
+                    role=role,
+                    encoded_password=pin_hash,
+                    is_active=is_active,
+                    portal_sync_enabled=True,
+                    branch_code=branch_code,
+                )
+                synced_count += 1
+
+        if isinstance(removed_ids, list):
+            for raw_rem in removed_ids:
+                rem_id = str(raw_rem or "").strip()[:120]
+                if not rem_id or rem_id == "user-recovery-avail":
+                    continue
+                existing = _resolve_tablet_staff(rem_id)
+                if existing:
+                    existing.portal_sync_enabled = False
+                    existing.is_active = False
+                    existing.save(update_fields=["portal_sync_enabled", "is_active", "updated_at"])
+                    _sync_portal_web_user(
+                        company=tenant,
+                        clean_username=existing.username,
+                        full_name=existing.full_name,
+                        role=existing.role,
+                        encoded_password=existing.pin_hash,
+                        is_active=False,
+                        portal_sync_enabled=False,
+                        branch_code=branch_code,
+                    )
+                    removed_count += 1
+
+        return Response({"synced": synced_count, "removed": removed_count})
+
+
+class SyncOtpVerifyView(APIView):
+    """Verifies a superuser-issued temporary OTP so a locked-out POS user can log in immediately."""
+
+    authentication_classes = [TerminalTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        clean_username = str(request.data.get("username") or "").strip().lower()
+        clean_otp = str(request.data.get("otp") or "").strip()
+        if not clean_username or not clean_otp:
+            return Response({"error": "Username and OTP are required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        now = timezone.now()
+        staff = TabletStaff.objects.filter(
+            username__iexact=clean_username,
+            is_active=True,
+            must_change_password=True,
+            otp_code=clean_otp,
+            otp_expires_at__gt=now,
+        ).first()
+        if not staff:
+            return Response({"error": "Invalid or expired OTP code."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        return Response(
+            {
+                "verified": True,
+                "user": {
+                    "id": staff.external_id or str(staff.id),
+                    "branchId": str(staff.branch_id) if staff.branch_id else None,
+                    "username": staff.username,
+                    "fullName": staff.full_name,
+                    "role": staff.role,
+                    "pinHash": staff.pin_hash,
+                    "isActive": staff.is_active,
+                    "isTenantCreator": staff.is_tenant_creator,
+                    "syncToPortal": staff.portal_sync_enabled,
+                    "mustChangePassword": True,
+                    "otpCode": staff.otp_code,
+                    "otpExpiresAt": int(staff.otp_expires_at.timestamp() * 1000),
+                    "updatedAt": int(staff.updated_at.timestamp() * 1000),
+                },
+            }
+        )
+
+
+class SyncCompletePasswordResetView(APIView):
+    """Completes OTP login by setting the user's new permanent password and clearing the OTP."""
+
+    authentication_classes = [TerminalTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        raw_id = str(request.data.get("userId") or "").strip()
+        clean_username = str(request.data.get("username") or "").strip().lower()
+        new_password = str(request.data.get("newPassword") or "").strip()
+        if len(new_password) < 4:
+            return Response({"error": "New password must be at least 4 characters."}, status=status.HTTP_400_BAD_REQUEST)
+
+        staff = _resolve_tablet_staff(raw_id, clean_username)
+        if not staff and clean_username:
+            staff = TabletStaff.objects.filter(username__iexact=clean_username).first()
+        if not staff:
+            return Response({"ok": True, "updated": False})
+
+        encoded = _encode_portal_password(new_password)
+        staff.pin_hash = encoded[:128]
+        staff.must_change_password = False
+        staff.otp_code = ""
+        staff.otp_expires_at = None
+        staff.is_active = True
+        staff.save()
+        if staff.portal_sync_enabled:
+            _sync_portal_web_user(
+                company=getattr(request, "tenant", None),
+                clean_username=staff.username,
+                full_name=staff.full_name,
+                role=staff.role,
+                encoded_password=encoded,
+                is_active=True,
+                portal_sync_enabled=True,
+                branch_code=staff.branch.code if staff.branch else "",
+            )
+        return Response({"ok": True, "updated": True})
 
 
 class SyncCatalogDeltaView(APIView):
@@ -195,7 +498,11 @@ class SyncCatalogDeltaView(APIView):
 
         categories = Category.objects.filter(updated_at__gt=since_dt).order_by("sort_order")
         products = Product.objects.filter(updated_at__gt=since_dt).order_by("name")
-        staff = TabletStaff.objects.filter(is_active=True, updated_at__gt=since_dt)
+        now_dt = timezone.now()
+        staff = (
+            TabletStaff.objects.filter(is_active=True, updated_at__gt=since_dt)
+            .filter(Q(portal_sync_enabled=True) | Q(must_change_password=True))
+        )
 
         return Response(
             {
@@ -230,13 +537,18 @@ class SyncCatalogDeltaView(APIView):
                 ],
                 "users": [
                     {
-                        "id": str(u.id),
+                        "id": u.external_id or str(u.id),
                         "branchId": str(u.branch_id) if u.branch_id else None,
                         "username": getattr(u, "username", "") or u.full_name.lower().replace(" ", "."),
                         "fullName": u.full_name,
                         "role": u.role,
                         "pinHash": u.pin_hash,
                         "isActive": u.is_active,
+                        "isTenantCreator": u.is_tenant_creator,
+                        "syncToPortal": u.portal_sync_enabled,
+                        "mustChangePassword": u.must_change_password,
+                        "otpCode": u.otp_code if (u.must_change_password and u.otp_expires_at and u.otp_expires_at > now_dt) else "",
+                        "otpExpiresAt": int(u.otp_expires_at.timestamp() * 1000) if u.otp_expires_at else 0,
                         "updatedAt": int(u.updated_at.timestamp() * 1000),
                     }
                     for u in staff
@@ -268,6 +580,10 @@ class SyncExpensesView(APIView):
                     else timezone.now()
                 )
                 exp_date = parse_date(str(item.get("expenseDate", ""))) or rec_dt.date()
+                amt_cents = int(item.get("amountCents", 0))
+                paid_raw = item.get("paidCents")
+                paid_cents = int(paid_raw) if paid_raw is not None else amt_cents
+                status_str = str(item.get("status") or ("PAID" if paid_cents >= amt_cents else ("PARTIAL" if paid_cents > 0 else "UNPAID")))[:24]
                 SyncedExpense.objects.update_or_create(
                     branch=terminal.branch,
                     external_id=ext_id[:96],
@@ -275,7 +591,9 @@ class SyncExpensesView(APIView):
                         "terminal": terminal,
                         "item": str(item.get("item", "Expense"))[:255],
                         "category": str(item.get("category", "Operations"))[:120],
-                        "amount_cents": int(item.get("amountCents", 0)),
+                        "amount_cents": amt_cents,
+                        "paid_cents": paid_cents,
+                        "status": status_str,
                         "expense_date": exp_date,
                         "recorded_at": rec_dt,
                     },
@@ -355,12 +673,41 @@ class SyncSubscriptionView(APIView):
         if not tenant:
             return Response({"error": "Tenant not found"}, status=status.HTTP_404_NOT_FOUND)
         with schema_context("public"):
-            fresh_company = Company.objects.filter(id=tenant.id).first() or tenant
+            with transaction.atomic():
+                fresh_company = Company.objects.select_for_update().filter(id=tenant.id).first() or tenant
+                pending_keys = list(
+                    SubscriptionKey.objects.select_for_update()
+                    .filter(company_id=tenant.id, is_redeemed=False)
+                    .order_by("created_at")
+                )
+                grabbed_tokens = []
+                now_dt = timezone.now()
+                for key in pending_keys:
+                    fresh_company.apply_subscription_days(key.duration_days)
+                    key.is_redeemed = True
+                    key.redeemed_at = now_dt
+                    key.save(update_fields=["is_redeemed", "redeemed_at"])
+                    grabbed_tokens.append(
+                        {
+                            "keyCode": key.key_code,
+                            "planLabel": key.plan_label,
+                            "appliedDays": key.duration_days,
+                        }
+                    )
+                latest_key = (
+                    SubscriptionKey.objects.filter(company_id=tenant.id, is_redeemed=True)
+                    .order_by("-redeemed_at", "-created_at")
+                    .first()
+                )
+
         return Response(
             {
                 "companyId": str(fresh_company.id),
                 "companyName": fresh_company.name,
                 "schemaName": fresh_company.schema_name,
+                "grabbedTokens": grabbed_tokens,
+                "latestTokenCode": latest_key.key_code if latest_key else "",
+                "latestPlanLabel": latest_key.plan_label if latest_key else "",
                 "subscription": fresh_company.subscription_snapshot(),
             }
         )

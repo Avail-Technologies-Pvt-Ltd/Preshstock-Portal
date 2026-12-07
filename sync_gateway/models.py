@@ -57,12 +57,30 @@ class BranchStockValuation(models.Model):
     stock_cost_value = models.BigIntegerField(default=0)
     stock_retail_value = models.BigIntegerField(default=0)
     active_batch_count = models.IntegerField(default=0)
+    low_stock_base_qty = models.BigIntegerField(default=0)
     as_of_timestamp = models.DateTimeField()
     synced_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         unique_together = [("branch", "product_id")]
         ordering = ["branch__code", "product_name"]
+
+
+class SyncedBatchAlert(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="batch_alerts")
+    batch_id = models.CharField(max_length=96)
+    product_id = models.CharField(max_length=64)
+    product_name = models.CharField(max_length=200)
+    batch_code = models.CharField(max_length=80)
+    base_uom = models.CharField(max_length=16, default="KG")
+    remaining_base_qty = models.BigIntegerField(default=0)
+    expiry_date = models.DateTimeField()
+    synced_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("branch", "batch_id")]
+        ordering = ["expiry_date", "product_name"]
 
 
 class SyncedExpense(models.Model):
@@ -73,6 +91,8 @@ class SyncedExpense(models.Model):
     item = models.CharField(max_length=255)
     category = models.CharField(max_length=120, default="Operations")
     amount_cents = models.BigIntegerField(default=0)
+    paid_cents = models.BigIntegerField(default=0)
+    status = models.CharField(max_length=24, default="PAID")
     expense_date = models.DateField()
     recorded_at = models.DateTimeField()
     synced_at = models.DateTimeField(auto_now=True)

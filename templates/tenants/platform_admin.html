@@ -140,9 +140,46 @@
   </section>
 
   <!-- Tab 3: User Accounts Management -->
-  <section id="admin-tab-users" class="admin-panel hidden space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <p class="text-xs sm:text-sm text-slate-600">Create user accounts, manage superuser privileges, reset passwords, and assign tenant memberships.</p>
+  <section id="admin-tab-users" class="admin-panel hidden space-y-6">
+    <!-- POS App Users (OTP Password Restore) -->
+    <div class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-slate-900">POS App Users (OTP Password Restore)</h2>
+          <p class="text-xs sm:text-sm text-slate-600">Select a tenant and restore a locked-out POS user's password with a 6-digit OTP to tell them over the phone.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="otpTenantSelect"
+            class="min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"></select>
+          <button id="issueUsernameOtpBtn" type="button"
+            class="min-h-[42px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 text-sm font-semibold">
+            + Issue OTP by Username
+          </button>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+              <tr>
+                <th class="px-4 py-3">Username</th>
+                <th class="px-4 py-3">Full Name</th>
+                <th class="px-4 py-3">Role / Branch</th>
+                <th class="px-4 py-3">Sync &amp; OTP Status</th>
+                <th class="px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody id="adminStaffOtpBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+      <div>
+        <h2 class="text-sm sm:text-base font-bold text-slate-900">Portal Web Accounts</h2>
+        <p class="text-xs sm:text-sm text-slate-600">Create web portal accounts, manage superuser privileges, reset passwords, and assign tenant memberships.</p>
+      </div>
       <button id="addUserBtn" type="button"
         class="min-h-[42px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-4 py-2 text-sm font-semibold">
         + Add User Account
@@ -200,5 +237,5 @@
 window.FRESHSTOCK_CSRF = "{{ csrf_token }}";
 window.FRESHSTOCK_PORT_SUFFIX = "{{ port_suffix|default:'' }}";
 </script>
-<script src="{% static 'js/platform_admin.js' %}?v=1.0.23"></script>
+<script src="{% static 'js/platform_admin.js' %}?v=1.0.26"></script>
 {% endblock %}

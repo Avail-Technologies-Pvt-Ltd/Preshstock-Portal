@@ -25,6 +25,7 @@ urlpatterns = [
     path("api/public/admin/overview/", tenant_views.admin_overview_api, name="admin_overview_api"),
     path("api/public/admin/tenants/<str:schema_name>/toggle/", tenant_views.admin_toggle_tenant_api, name="admin_toggle_tenant_api"),
     path("api/public/admin/tenants/<str:schema_name>/subscription-keys/", tenant_views.admin_issue_subscription_key_api, name="admin_issue_subscription_key_api"),
+    path("api/public/admin/tenants/<str:schema_name>/staff-otp/", tenant_views.admin_issue_staff_otp_api, name="admin_issue_staff_otp_api"),
     path("api/public/admin/tenants/<str:schema_name>/branches/", tenant_views.admin_create_branch_api, name="admin_create_branch_api"),
     path("api/public/admin/tenants/<str:schema_name>/branches/<str:branch_id>/toggle/", tenant_views.admin_toggle_branch_api, name="admin_toggle_branch_api"),
     path("api/public/admin/tenants/<str:schema_name>/pairing-codes/", tenant_views.admin_create_pairing_code_api, name="admin_create_pairing_code_api"),

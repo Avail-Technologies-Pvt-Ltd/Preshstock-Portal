@@ -109,10 +109,53 @@ class TenantMembership(models.Model):
         return f"{self.user.username} @ {self.company.schema_name} ({self.role})"
 
 
+_FEATURED_TOKEN_NAMES = (
+    "MONALISA",
+    "GREENPAPER",
+    "GHOSTTOWN",
+    "BADLUCK",
+    "LOVELANGUAGE",
+    "SILVERFOX",
+    "BLUEMOON",
+    "IRONWOLF",
+    "GOLDLEAF",
+    "WILDFIRE",
+    "REDSTONE",
+    "NIGHTHAWK",
+    "STARLIGHT",
+    "ROYALCROWN",
+    "BLACKPEARL",
+    "THUNDERBIRD",
+    "EMERALDCITY",
+    "BRIGHTSTAR",
+)
+
+_TOKEN_PREFIX_WORDS = (
+    "MONA", "GREEN", "GHOST", "BAD", "LOVE", "SILVER", "BLUE", "IRON", "GOLD", "WILD",
+    "RED", "NIGHT", "STAR", "ROYAL", "BLACK", "PURE", "BRIGHT", "SWIFT", "CRIMSON",
+    "VELVET", "SOLAR", "LUNAR", "THUNDER", "SHADOW", "DIAMOND", "FRESH", "PRIME",
+)
+
+_TOKEN_SUFFIX_WORDS = (
+    "LISA", "PAPER", "TOWN", "LUCK", "LANGUAGE", "FOX", "MOON", "WOLF", "LEAF", "FIRE",
+    "STONE", "HAWK", "LIGHT", "CROWN", "PEARL", "BIRD", "CITY", "STAR", "TIDE",
+    "SKY", "WATER", "FLAME", "HEART", "EYE", "STORM", "GOLD", "CUT",
+)
+
+
 def _generate_key_code() -> str:
-    alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-    parts = ["".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(3)]
-    return f"FS-{'-'.join(parts)}"
+    """Generates memorable uppercase name/word subscription tokens (e.g. MONALISA, GREENPAPER)."""
+    candidates = list(_FEATURED_TOKEN_NAMES)
+    secrets.SystemRandom().shuffle(candidates)
+    for name in candidates:
+        if not SubscriptionKey.objects.filter(key_code=name).exists():
+            return name
+    for _ in range(40):
+        name = f"{secrets.choice(_TOKEN_PREFIX_WORDS)}{secrets.choice(_TOKEN_SUFFIX_WORDS)}"
+        if len(name) <= 32 and not SubscriptionKey.objects.filter(key_code=name).exists():
+            return name
+    suffix = secrets.randbelow(900) + 100
+    return f"{secrets.choice(_TOKEN_PREFIX_WORDS)}{secrets.choice(_TOKEN_SUFFIX_WORDS)}{suffix}"[:32]
 
 
 class SubscriptionKey(models.Model):
