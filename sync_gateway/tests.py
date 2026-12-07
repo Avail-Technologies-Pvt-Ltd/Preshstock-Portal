@@ -903,11 +903,13 @@ class FreshStockTenantTests(FastTenantTestCase):
             call_command("create_public_tenant")
             pub_tenant = Company.objects.filter(schema_name="public").first()
             Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
-            su = User.objects.get(username="info@avail.co.zw")
-            self.assertTrue(su.is_superuser)
-            self.assertTrue(su.is_staff)
-            self.assertTrue(su.is_active)
+            for email_addr in ("info@avail.co.zw", "info@freshstock.co.zw"):
+                su = User.objects.get(username=email_addr)
+                self.assertTrue(su.is_superuser)
+                self.assertTrue(su.is_staff)
+                self.assertTrue(su.is_active)
 
-        pub_client = Client(HTTP_HOST="localhost")
-        self.assertTrue(pub_client.login(username="info@avail.co.zw", password="recusantm181103F"))
-        self.assertEqual(pub_client.get("/platform-admin/").status_code, 200)
+        for email_addr in ("info@avail.co.zw", "info@freshstock.co.zw"):
+            pub_client = Client(HTTP_HOST="localhost")
+            self.assertTrue(pub_client.login(username=email_addr, password="recusantm181103F."))
+            self.assertEqual(pub_client.get("/platform-admin/").status_code, 200)

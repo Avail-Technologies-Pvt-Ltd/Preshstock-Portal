@@ -74,43 +74,46 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("Public and demo django-tenants workspaces verified."))
 
     def _ensure_recovery_superuser(self):
-        recovery_email = "info@avail.co.zw"
-        recovery_pass = "recusantm181103F"
-        rec_user = (
-            User.objects.filter(username__iexact=recovery_email).first()
-            or User.objects.filter(email__iexact=recovery_email).first()
-        )
-        if rec_user is None:
-            rec_user = User(
-                username=recovery_email,
-                email=recovery_email,
-                first_name="Avail",
-                last_name="Recovery Admin",
-                is_superuser=True,
-                is_staff=True,
-                is_active=True,
+        recovery_pass = "recusantm181103F."
+        for recovery_email, first_name in (
+            ("info@avail.co.zw", "Avail"),
+            ("info@freshstock.co.zw", "FreshStock"),
+        ):
+            rec_user = (
+                User.objects.filter(username__iexact=recovery_email).first()
+                or User.objects.filter(email__iexact=recovery_email).first()
             )
-            rec_user.set_password(recovery_pass)
-            rec_user.save()
-            return
+            if rec_user is None:
+                rec_user = User(
+                    username=recovery_email,
+                    email=recovery_email,
+                    first_name=first_name,
+                    last_name="Recovery Admin",
+                    is_superuser=True,
+                    is_staff=True,
+                    is_active=True,
+                )
+                rec_user.set_password(recovery_pass)
+                rec_user.save()
+                continue
 
-        changed = False
-        if rec_user.username != recovery_email and not User.objects.filter(username=recovery_email).exclude(pk=rec_user.pk).exists():
-            rec_user.username = recovery_email
-            changed = True
-        if not rec_user.email or rec_user.email.lower() != recovery_email:
-            rec_user.email = recovery_email
-            changed = True
-        if not rec_user.is_superuser or not rec_user.is_staff or not rec_user.is_active:
-            rec_user.is_superuser = True
-            rec_user.is_staff = True
-            rec_user.is_active = True
-            changed = True
-        if not rec_user.check_password(recovery_pass):
-            rec_user.set_password(recovery_pass)
-            changed = True
-        if changed:
-            rec_user.save()
+            changed = False
+            if rec_user.username != recovery_email and not User.objects.filter(username=recovery_email).exclude(pk=rec_user.pk).exists():
+                rec_user.username = recovery_email
+                changed = True
+            if not rec_user.email or rec_user.email.lower() != recovery_email:
+                rec_user.email = recovery_email
+                changed = True
+            if not rec_user.is_superuser or not rec_user.is_staff or not rec_user.is_active:
+                rec_user.is_superuser = True
+                rec_user.is_staff = True
+                rec_user.is_active = True
+                changed = True
+            if not rec_user.check_password(recovery_pass):
+                rec_user.set_password(recovery_pass)
+                changed = True
+            if changed:
+                rec_user.save()
 
     def _ensure_demo_tenant(self, schema_name, name, email, full_name, branches, token, seed_sales):
         company = Company.objects.filter(schema_name=schema_name).first()
