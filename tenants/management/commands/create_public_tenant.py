@@ -58,15 +58,15 @@ class Command(BaseCommand):
             token="savannah-sv01-token",
             seed_sales=False,
         )
-        if not AppRelease.objects.filter(version_name="1.0.7").exists():
+        if not AppRelease.objects.filter(version_name="1.0.8").exists():
             AppRelease.objects.filter(is_latest=True).update(is_latest=False)
             AppRelease.objects.create(
-                version_name="1.0.7",
-                version_code=8,
+                version_name="1.0.8",
+                version_code=9,
                 whats_new=(
-                    "• Fixed POS-to-Portal syncing: Sync Now uploads multi-day summaries, sales, expenses, stock & catalog directly\n"
-                    "• Added Room v11 sync diagnostics (last_sync_error + timestamp) & automatic immediate push after sales/invoices/expenses\n"
-                    "• Fixed offline setup auto-registration password pass-through and Pair Tablet branch stock continuity"
+                    "• Fixed voided sales & reversed batch adjustments syncing immediately across any prior sale date\n"
+                    "• Fixed POS-to-Portal multi-day summaries, expenses, stock valuations & Room v11 sync diagnostics\n"
+                    "• Added Completed/Voided filter and clear voided/reversed indicators in Portal Sales & Expenses tabs"
                 ),
                 is_latest=True,
             )

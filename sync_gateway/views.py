@@ -602,7 +602,10 @@ class SyncExpensesView(APIView):
                 amt_cents = int(item.get("amountCents", 0))
                 paid_raw = item.get("paidCents")
                 paid_cents = int(paid_raw) if paid_raw is not None else amt_cents
-                status_str = str(item.get("status") or ("PAID" if paid_cents >= amt_cents else ("PARTIAL" if paid_cents > 0 else "UNPAID")))[:24]
+                raw_status = str(item.get("status") or "").strip().upper()
+                status_str = (raw_status or ("PAID" if paid_cents >= amt_cents else ("PARTIAL" if paid_cents > 0 else "UNPAID")))[:24]
+                if status_str in ("REVERSED", "VOIDED"):
+                    paid_cents = 0
                 SyncedExpense.objects.update_or_create(
                     branch=terminal.branch,
                     external_id=ext_id[:96],
@@ -651,7 +654,8 @@ class SyncTransactionsView(APIView):
                 )
                 total_cents = int(item.get("totalCents", 0))
                 batch_cost = int(item.get("batchCostCents", 0))
-                profit_cents = int(item.get("profitCents", total_cents - batch_cost))
+                tx_status = str(item.get("status", "COMPLETED")).strip().upper()[:24] or "COMPLETED"
+                profit_cents = 0 if tx_status == "VOIDED" else int(item.get("profitCents", total_cents - batch_cost))
                 SyncedSaleTransaction.objects.update_or_create(
                     branch=terminal.branch,
                     receipt_number=receipt[:80],
@@ -666,7 +670,7 @@ class SyncTransactionsView(APIView):
                         "total_cents": total_cents,
                         "batch_cost_cents": batch_cost,
                         "profit_cents": profit_cents,
-                        "status": str(item.get("status", "COMPLETED"))[:24],
+                        "status": tx_status,
                         "sold_at": sold_dt,
                     },
                 )

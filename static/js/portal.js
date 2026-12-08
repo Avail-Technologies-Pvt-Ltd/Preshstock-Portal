@@ -1,4 +1,5 @@
 let cachedData = null;
+let salesStatusFilter = "ALL";
 
 function fmtMoney(cents, currency = "USD") {
   const num = Number(cents) || 0;
@@ -160,6 +161,104 @@ function renderExpenseCategoryChart(categories, cur) {
         </div>`;
     })
     .join("");
+}
+
+function renderSalesTransactions(txns, cur, voidCount) {
+  const salesTabSummaryEl = document.getElementById("salesTabSummary");
+  const completedTxns = txns.filter((t) => String(t.status || "").toUpperCase() !== "VOIDED");
+  const voidedTxnsList = txns.filter((t) => String(t.status || "").toUpperCase() === "VOIDED");
+  const completedSum = completedTxns.reduce((acc, t) => acc + Number(t.totalCents || 0), 0);
+  const voidedSum = voidedTxnsList.reduce((acc, t) => acc + Number(t.totalCents || 0), 0);
+  const displayVoidCount = Math.max(Number(voidCount || 0), voidedTxnsList.length);
+
+  if (salesTabSummaryEl) {
+    const filterBtn = (code, label) => {
+      const active = salesStatusFilter === code;
+      const cls = active
+        ? "bg-slate-900 text-white border-slate-900"
+        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100";
+      return `<button type="button" data-sales-status="${code}" class="sales-status-btn rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${cls}">${label}</button>`;
+    };
+    salesTabSummaryEl.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-semibold text-slate-700">Completed: <span class="text-emerald-700">${completedTxns.length} (${fmtMoney(completedSum, cur)})</span></span>
+          <span class="text-slate-300">|</span>
+          <span class="font-semibold text-slate-700">Voided: <span class="${displayVoidCount > 0 ? "text-rose-700" : "text-slate-500"}">${displayVoidCount} (${fmtMoney(voidedSum, cur)})</span></span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          ${filterBtn("ALL", `All (${txns.length})`)}
+          ${filterBtn("COMPLETED", `Completed (${completedTxns.length})`)}
+          ${filterBtn("VOIDED", `Voided (${voidedTxnsList.length})`)}
+        </div>
+      </div>
+    `;
+    salesTabSummaryEl.querySelectorAll(".sales-status-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        salesStatusFilter = btn.dataset.salesStatus || "ALL";
+        renderSalesTransactions(txns, cur, voidCount);
+      });
+    });
+  }
+
+  const filteredTxns =
+    salesStatusFilter === "COMPLETED"
+      ? completedTxns
+      : salesStatusFilter === "VOIDED"
+      ? voidedTxnsList
+      : txns;
+  const emptyText =
+    salesStatusFilter === "VOIDED"
+      ? "No voided sales receipts in this period."
+      : "No synced sales transactions in this period.";
+
+  document.getElementById("transactionsCards").innerHTML = filteredTxns.length
+    ? filteredTxns
+        .map((tx) => {
+          const isVoid = String(tx.status || "").toUpperCase() === "VOIDED";
+          const statusCls = isVoid ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
+          const displayProfit = isVoid ? 0 : Number(tx.profitCents || 0);
+          return `
+      <div class="p-4 space-y-1.5 ${isVoid ? "bg-rose-50/25" : ""}">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="font-mono font-bold text-slate-900 text-xs">${esc(tx.receiptNumber)}</p>
+            <p class="text-xs text-slate-500">${new Date(tx.soldAt).toLocaleString()} • ${esc(tx.branchCode)} • ${esc(tx.cashierName || "-")}</p>
+          </div>
+          <span class="rounded-full ${statusCls} px-2 py-0.5 text-[11px] font-semibold">${esc(tx.status)}</span>
+        </div>
+        <div class="flex items-center justify-between text-xs pt-1">
+          <span class="text-slate-600">${esc(tx.paymentMethod)}</span>
+          <span class="font-semibold text-slate-900">
+            Total: <span class="${isVoid ? "line-through text-rose-700" : ""}">${fmtMoney(tx.totalCents, cur)}</span> •
+            <span class="${isVoid ? "text-rose-700" : "text-emerald-700"}">${isVoid ? "Voided ($0.00)" : `Profit: ${fmtMoney(displayProfit, cur)}`}</span>
+          </span>
+        </div>
+      </div>`;
+        })
+        .join("")
+    : `<div class="p-6 text-center text-sm text-slate-400">${emptyText}</div>`;
+
+  document.getElementById("transactionsBody").innerHTML = filteredTxns.length
+    ? filteredTxns
+        .map((tx) => {
+          const isVoid = String(tx.status || "").toUpperCase() === "VOIDED";
+          const statusCls = isVoid ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
+          const displayProfit = isVoid ? 0 : Number(tx.profitCents || 0);
+          return `
+      <tr class="hover:bg-slate-50 ${isVoid ? "bg-rose-50/20" : ""}">
+        <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-900">${esc(tx.receiptNumber)}</td>
+        <td class="px-4 py-3 text-xs text-slate-600">${new Date(tx.soldAt).toLocaleString()}</td>
+        <td class="px-4 py-3 text-xs">${esc(tx.branchCode)} - ${esc(tx.branchName)}</td>
+        <td class="px-4 py-3 text-xs">${esc(tx.cashierName || "-")}</td>
+        <td class="px-4 py-3 text-xs">${esc(tx.paymentMethod)}</td>
+        <td class="px-4 py-3 font-semibold ${isVoid ? "line-through text-rose-700" : ""}">${fmtMoney(tx.totalCents, cur)}</td>
+        <td class="px-4 py-3 font-semibold ${isVoid || displayProfit < 0 ? "text-rose-700" : "text-emerald-700"}">${isVoid ? "Voided" : fmtMoney(displayProfit, cur)}</td>
+        <td class="px-4 py-3"><span class="rounded-full ${statusCls} px-2.5 py-0.5 text-xs font-semibold">${esc(tx.status)}</span></td>
+      </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="8" class="px-4 py-6 text-center text-slate-400">${emptyText}</td></tr>`;
 }
 
 async function apiFetch(url, options = {}) {
@@ -429,15 +528,18 @@ async function loadOverview(populateBranches = false) {
     ? expenses
         .map((e) => {
           const paidVal = Number(e.paidCents ?? e.amountCents ?? 0);
-          const status = e.status || "PAID";
+          const status = String(e.status || "PAID").toUpperCase();
+          const isReversed = status === "REVERSED" || status === "VOIDED";
           const stCls =
             status === "PAID"
               ? "bg-emerald-50 text-emerald-700"
               : status === "PARTIAL"
               ? "bg-amber-100 text-amber-800"
+              : isReversed
+              ? "bg-slate-100 text-slate-500"
               : "bg-rose-50 text-rose-700";
           return `
-      <div class="p-4 flex items-center justify-between gap-3">
+      <div class="p-4 flex items-center justify-between gap-3 ${isReversed ? "opacity-65" : ""}">
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <p class="font-semibold text-slate-900 text-sm truncate">${esc(e.item)}</p>
@@ -446,8 +548,8 @@ async function loadOverview(populateBranches = false) {
           <p class="text-xs text-slate-500">${esc(e.category)} • ${esc(e.expenseDate)} • ${esc(e.branchCode)}</p>
         </div>
         <div class="text-right shrink-0">
-          <p class="font-bold text-amber-800 text-sm">${fmtMoney(e.amountCents, cur)}</p>
-          <p class="text-[11px] font-semibold text-emerald-700">Paid: ${fmtMoney(paidVal, cur)}</p>
+          <p class="font-bold text-amber-800 text-sm ${isReversed ? "line-through text-slate-400" : ""}">${fmtMoney(e.amountCents, cur)}</p>
+          <p class="text-[11px] font-semibold text-emerald-700">${isReversed ? "Reversed" : `Paid: ${fmtMoney(paidVal, cur)}`}</p>
         </div>
       </div>`;
         })
@@ -458,19 +560,22 @@ async function loadOverview(populateBranches = false) {
     ? expenses
         .map((e) => {
           const paidVal = Number(e.paidCents ?? e.amountCents ?? 0);
-          const status = e.status || "PAID";
+          const status = String(e.status || "PAID").toUpperCase();
+          const isReversed = status === "REVERSED" || status === "VOIDED";
           const stCls =
             status === "PAID"
               ? "bg-emerald-50 text-emerald-700"
               : status === "PARTIAL"
               ? "bg-amber-100 text-amber-800"
+              : isReversed
+              ? "bg-slate-100 text-slate-500"
               : "bg-rose-50 text-rose-700";
           return `
-      <tr class="hover:bg-slate-50">
+      <tr class="hover:bg-slate-50 ${isReversed ? "opacity-65" : ""}">
         <td class="px-4 py-3 font-medium text-slate-900">${esc(e.item)}</td>
         <td class="px-4 py-3"><span class="rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5 text-xs font-medium">${esc(e.category)}</span></td>
-        <td class="px-4 py-3 font-semibold text-amber-800">${fmtMoney(e.amountCents, cur)}</td>
-        <td class="px-4 py-3 font-semibold text-emerald-700">${fmtMoney(paidVal, cur)}</td>
+        <td class="px-4 py-3 font-semibold ${isReversed ? "line-through text-slate-400" : "text-amber-800"}">${fmtMoney(e.amountCents, cur)}</td>
+        <td class="px-4 py-3 font-semibold ${isReversed ? "text-slate-400" : "text-emerald-700"}">${isReversed ? "Reversed" : fmtMoney(paidVal, cur)}</td>
         <td class="px-4 py-3"><span class="rounded-full ${stCls} px-2.5 py-0.5 text-xs font-bold">${esc(status)}</span></td>
         <td class="px-4 py-3 text-slate-600">${esc(e.expenseDate)}</td>
         <td class="px-4 py-3 text-slate-600">${esc(e.branchCode)} - ${esc(e.branchName)}</td>
@@ -479,62 +584,7 @@ async function loadOverview(populateBranches = false) {
         .join("")
     : `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No synced expenses or outgoings in this period.</td></tr>`;
 
-  const txns = data.transactions || [];
-  const salesTabSummaryEl = document.getElementById("salesTabSummary");
-  if (salesTabSummaryEl) {
-    const completedTxns = txns.filter((t) => String(t.status || "").toUpperCase() !== "VOIDED");
-    const voidedTxnsList = txns.filter((t) => String(t.status || "").toUpperCase() === "VOIDED");
-    const completedSum = completedTxns.reduce((acc, t) => acc + Number(t.totalCents || 0), 0);
-    const voidedSum = voidedTxnsList.reduce((acc, t) => acc + Number(t.totalCents || 0), 0);
-    const displayVoidCount = Math.max(voidCount, voidedTxnsList.length);
-    salesTabSummaryEl.innerHTML = `
-      <span class="font-semibold text-slate-700">Completed: <span class="text-emerald-700">${completedTxns.length} (${fmtMoney(completedSum, cur)})</span></span>
-      <span class="text-slate-300">|</span>
-      <span class="font-semibold text-slate-700">Voided: <span class="${displayVoidCount > 0 ? "text-rose-700" : "text-slate-500"}">${displayVoidCount} (${fmtMoney(voidedSum, cur)})</span></span>
-    `;
-  }
-  document.getElementById("transactionsCards").innerHTML = txns.length
-    ? txns
-        .map((tx) => {
-          const isVoid = tx.status === "VOIDED";
-          const statusCls = isVoid ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
-          return `
-      <div class="p-4 space-y-1.5">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <p class="font-mono font-bold text-slate-900 text-xs">${esc(tx.receiptNumber)}</p>
-            <p class="text-xs text-slate-500">${new Date(tx.soldAt).toLocaleString()} • ${esc(tx.branchCode)} • ${esc(tx.cashierName || "-")}</p>
-          </div>
-          <span class="rounded-full ${statusCls} px-2 py-0.5 text-[11px] font-semibold">${esc(tx.status)}</span>
-        </div>
-        <div class="flex items-center justify-between text-xs pt-1">
-          <span class="text-slate-600">${esc(tx.paymentMethod)}</span>
-          <span class="font-semibold text-slate-900">Total: ${fmtMoney(tx.totalCents, cur)} • <span class="text-emerald-700">Profit: ${fmtMoney(tx.profitCents, cur)}</span></span>
-        </div>
-      </div>`;
-        })
-        .join("")
-    : `<div class="p-6 text-center text-sm text-slate-400">No synced sales transactions in this period.</div>`;
-
-  document.getElementById("transactionsBody").innerHTML = txns.length
-    ? txns
-        .map((tx) => {
-          const isVoid = tx.status === "VOIDED";
-          const statusCls = isVoid ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
-          return `
-      <tr class="hover:bg-slate-50">
-        <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-900">${esc(tx.receiptNumber)}</td>
-        <td class="px-4 py-3 text-xs text-slate-600">${new Date(tx.soldAt).toLocaleString()}</td>
-        <td class="px-4 py-3 text-xs">${esc(tx.branchCode)} - ${esc(tx.branchName)}</td>
-        <td class="px-4 py-3 text-xs">${esc(tx.cashierName || "-")}</td>
-        <td class="px-4 py-3 text-xs">${esc(tx.paymentMethod)}</td>
-        <td class="px-4 py-3 font-semibold">${fmtMoney(tx.totalCents, cur)}</td>
-        <td class="px-4 py-3 font-semibold ${tx.profitCents < 0 ? "text-rose-700" : "text-emerald-700"}">${fmtMoney(tx.profitCents, cur)}</td>
-        <td class="px-4 py-3"><span class="rounded-full ${statusCls} px-2.5 py-0.5 text-xs font-semibold">${esc(tx.status)}</span></td>
-      </tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="8" class="px-4 py-6 text-center text-slate-400">No synced sales transactions in this period.</td></tr>`;
+  renderSalesTransactions(data.transactions || [], cur, voidCount);
 
   document.getElementById("productsCards").innerHTML = data.products.length
     ? data.products

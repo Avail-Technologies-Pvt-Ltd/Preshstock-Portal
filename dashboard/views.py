@@ -11,6 +11,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.db.models import Sum
 from django.http import FileResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -226,7 +227,13 @@ def _portal_overview_impl(request):
     summaries_list = list(summaries_qs)
     valuations_list = list(valuations_qs)
     expenses_list = list(expenses_qs[:200])
-    transactions_list = list(transactions_qs[:200])
+    recent_txns = list(transactions_qs[:200])
+    voided_qs = transactions_qs.filter(status__iexact="VOIDED")
+    voided_qs_count = voided_qs.count()
+    voided_sales_cents = _safe_int(voided_qs.aggregate(total=Sum("total_cents"))["total"])
+    seen_tx_ids = {tx.id for tx in recent_txns}
+    extra_voided_txns = [tx for tx in voided_qs[:100] if tx.id not in seen_tx_ids]
+    transactions_list = sorted(recent_txns + extra_voided_txns, key=lambda tx: tx.sold_at, reverse=True)
     batch_alerts_list = list(batch_alerts_qs[:200])
 
     net_sales = sum(_safe_int(s.net_sales_cents) for s in summaries_list)
@@ -237,9 +244,7 @@ def _portal_overview_impl(request):
     net_profit = sum(_effective_net_profit_cents(s) for s in summaries_list)
     total_tx_count = sum(_safe_int(s.transaction_count) for s in summaries_list)
     summary_void_count = sum(_safe_int(s.void_count) for s in summaries_list)
-    voided_txns = [tx for tx in transactions_list if str(getattr(tx, "status", "") or "").upper() == "VOIDED"]
-    total_void_count = max(summary_void_count, len(voided_txns))
-    voided_sales_cents = sum(_safe_int(tx.total_cents) for tx in voided_txns)
+    total_void_count = max(summary_void_count, voided_qs_count)
     stock_cost = sum(_safe_int(v.stock_cost_value) for v in valuations_list)
     stock_retail = sum(_safe_int(v.stock_retail_value) for v in valuations_list)
 
@@ -358,9 +363,12 @@ def _portal_overview_impl(request):
     total_expenses_cents = 0
     total_expenses_paid_cents = 0
     for e in expenses_list:
+        exp_status = str(getattr(e, "status", "PAID") or "PAID").upper()
+        if exp_status in ("REVERSED", "VOIDED"):
+            continue
         incurred = _safe_int(e.amount_cents)
         raw_paid = _safe_int(e.paid_cents)
-        paid = raw_paid if (getattr(e, "status", "PAID") != "PAID" or raw_paid > 0) else incurred
+        paid = raw_paid if (exp_status != "PAID" or raw_paid > 0) else incurred
         paid = min(paid, incurred) if incurred > 0 else paid
         total_expenses_cents += incurred
         total_expenses_paid_cents += paid

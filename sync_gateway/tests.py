@@ -1018,7 +1018,7 @@ class FreshStockTenantTests(FastTenantTestCase):
             Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
 
         raw_pw = "butchery99"
-        pbkdf2_pw = make_password(raw_pw)
+        pbkdf2_pw = make_password(raw_pw, hasher="pbkdf2_sha256")
         pub_client = Client(HTTP_HOST="localhost")
         reg_res = pub_client.post(
             "/api/public/register-pos/",
@@ -1070,6 +1070,7 @@ class FreshStockTenantTests(FastTenantTestCase):
         self.assertEqual(long_val_res.status_code, 200)
 
         # Uploading a 0-sale summary for today must not hide yesterday's non-zero lastNetSalesCents
+        now_ms = int(timezone.now().timestamp() * 1000)
         today = timezone.now().date()
         yesterday = today - timedelta(days=1)
         sum_res = t_client.post(
@@ -1080,7 +1081,7 @@ class FreshStockTenantTests(FastTenantTestCase):
                         {
                             "businessDate": yesterday.isoformat(),
                             "transactionCount": 4,
-                            "voidCount": 0,
+                            "voidCount": 1,
                             "grossSalesCents": 45000,
                             "netSalesCents": 45000,
                             "fifoCogsCents": 25000,
@@ -1105,8 +1106,85 @@ class FreshStockTenantTests(FastTenantTestCase):
         )
         self.assertEqual(sum_res.status_code, 200)
 
+        # Complete sale synced first, then later voided -> status updates to VOIDED and profit resets to 0
+        t_client.post(
+            "/api/v1/sync/transactions",
+            data=json.dumps(
+                {
+                    "transactions": [
+                        {
+                            "id": "sale-hv-1",
+                            "receiptNumber": "HV01-0001",
+                            "cashierName": "Tariro",
+                            "paymentMethod": "CASH",
+                            "totalCents": 15000,
+                            "batchCostCents": 9000,
+                            "profitCents": 6000,
+                            "status": "COMPLETED",
+                            "soldAt": now_ms - 86400000,
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=dev_token,
+        )
+        void_sync_res = t_client.post(
+            "/api/v1/sync/transactions",
+            data=json.dumps(
+                {
+                    "transactions": [
+                        {
+                            "id": "sale-hv-1",
+                            "receiptNumber": "HV01-0001",
+                            "cashierName": "Tariro",
+                            "paymentMethod": "CASH",
+                            "totalCents": 15000,
+                            "batchCostCents": 9000,
+                            "profitCents": 6000,
+                            "status": "VOIDED",
+                            "soldAt": now_ms - 86400000,
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=dev_token,
+        )
+        self.assertEqual(void_sync_res.status_code, 200)
+
+        # Decreased stock adjustment reversed later -> REVERSED excluded from expense totals
+        exp_sync_res = t_client.post(
+            "/api/v1/sync/expenses",
+            data=json.dumps(
+                {
+                    "expenses": [
+                        {
+                            "id": "adj-hv-1",
+                            "item": "Beef Trim Loss",
+                            "category": "Shrinkage & Trim",
+                            "amountCents": 3200,
+                            "paidCents": 0,
+                            "status": "REVERSED",
+                            "expenseDate": today.isoformat(),
+                            "recordedAt": now_ms,
+                        }
+                    ]
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=dev_token,
+        )
+        self.assertEqual(exp_sync_res.status_code, 200)
+
         ov_res = t_client.get("/api/portal/overview/?days=30")
         self.assertEqual(ov_res.status_code, 200)
-        ov_kpis = ov_res.json()["kpis"]
+        ov_data = ov_res.json()
+        ov_kpis = ov_data["kpis"]
         self.assertEqual(ov_kpis["lastNetSalesCents"], 45000)
         self.assertEqual(ov_kpis["lastSalesDate"], yesterday.isoformat())
+        self.assertEqual(ov_kpis["voidCount"], 1)
+        self.assertEqual(ov_kpis["voidedSalesCents"], 15000)
+        self.assertEqual(ov_data["transactions"][0]["status"], "VOIDED")
+        self.assertEqual(ov_data["transactions"][0]["profitCents"], 0)
+        self.assertEqual(ov_kpis["totalExpensesCents"], 0)
