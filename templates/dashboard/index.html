@@ -90,8 +90,8 @@
     </button>
   </section>
 
-  <!-- Top Primary KPI Cards: Last Net Sales, Profit, Expenses (Incurred & Paid), Stock Value, Retail Potential -->
-  <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+  <!-- Top Primary KPI Cards: Last Net Sales, Profit, Expenses (Incurred & Paid), Voided, Stock Value, Retail Potential -->
+  <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
     <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm min-w-0">
       <p class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase truncate">Last Net Sales</p>
       <p id="kpiLastNetSales" class="text-lg sm:text-2xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
@@ -107,12 +107,17 @@
       <p id="kpiExpensesIncurred" class="text-lg sm:text-2xl font-bold text-amber-800 mt-1 truncate">$0.00</p>
       <p id="kpiExpensesSub" class="text-[11px] text-amber-900 font-medium truncate mt-1">Paid: $0.00 • Unpaid: $0.00</p>
     </div>
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-rose-200 bg-rose-50/30 p-4 sm:p-5 shadow-sm min-w-0">
+      <p class="text-[11px] sm:text-xs font-semibold text-rose-800 uppercase truncate">Voided Sales</p>
+      <p id="kpiVoidedCount" class="text-lg sm:text-2xl font-bold text-rose-700 mt-1 truncate">0</p>
+      <p id="kpiVoidedSub" class="text-[11px] text-rose-700 font-medium truncate mt-1">No voided receipts</p>
+    </div>
     <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm min-w-0">
       <p class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase truncate">Stock Value</p>
       <p id="kpiStockCost" class="text-lg sm:text-2xl font-bold text-slate-900 mt-1 truncate">$0.00</p>
       <p id="kpiStockSub" class="text-[11px] text-slate-500 truncate mt-1">Batch cost on hand</p>
     </div>
-    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm min-w-0 col-span-2 md:col-span-1">
+    <div class="bg-white rounded-2xl sm:rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm min-w-0">
       <p class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase truncate">Retail Potential</p>
       <p id="kpiStockRetail" class="text-lg sm:text-2xl font-bold text-rose-700 mt-1 truncate">$0.00</p>
       <p id="kpiRetailSub" class="text-[11px] text-slate-500 truncate mt-1">Expected shelf revenue</p>
@@ -187,6 +192,7 @@
 
     <!-- Sales Tab -->
     <div id="op-tab-sales" class="op-tab-panel hidden">
+      <div id="salesTabSummary" class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center gap-4 text-xs"></div>
       <div id="transactionsCards" class="md:hidden divide-y divide-slate-100"></div>
       <div class="hidden md:block overflow-x-auto">
         <table class="w-full text-sm text-left">

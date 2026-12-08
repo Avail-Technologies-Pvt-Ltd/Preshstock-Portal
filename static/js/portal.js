@@ -37,7 +37,7 @@ function renderProfitTrendChart(trend, cur) {
             const profPct = profCents > 0 ? Math.max(2, Math.round((profCents / maxVal) * 100)) : 2;
             const profColor = profCents < 0 ? "bg-rose-500" : "bg-emerald-600";
             return `
-              <div class="flex-1 min-w-[36px] h-full flex flex-col items-center justify-end gap-1" title="${esc(t.date)}: Sales ${fmtMoney(t.netSalesCents, cur)} | Net Profit ${fmtMoney(profCents, cur)} | Shrinkage ${fmtMoney(t.shrinkageLossCents || 0, cur)}">
+              <div class="flex-1 min-w-[36px] h-full flex flex-col items-center justify-end gap-1" title="${esc(t.date)}: Sales ${fmtMoney(t.netSalesCents, cur)} | Net Profit ${fmtMoney(profCents, cur)} | Shrinkage ${fmtMoney(t.shrinkageLossCents || 0, cur)} | ${t.txCount || 0} txns (${t.voidCount || 0} void)">
                 <div class="w-full flex-1 flex items-end justify-center gap-1">
                   <div class="w-3 sm:w-4 rounded-t bg-slate-800 transition-all" style="height:${revPct}%"></div>
                   <div class="w-3 sm:w-4 rounded-t ${profColor} transition-all" style="height:${profPct}%"></div>
@@ -98,7 +98,7 @@ function renderBranchComparison(branches, cur) {
           <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
             <div class="h-full ${barColor} rounded-full" style="width:${ratio}%"></div>
           </div>
-          <p class="text-[11px] text-slate-500">Sales ${fmtMoney(b.netSalesCents || 0, cur)} • Shrinkage ${fmtMoney(b.shrinkageLossCents || 0, cur)} • ${b.txCount || 0} txns</p>
+          <p class="text-[11px] text-slate-500">Sales ${fmtMoney(b.netSalesCents || 0, cur)} • Shrinkage ${fmtMoney(b.shrinkageLossCents || 0, cur)} • ${b.txCount || 0} txns • <span class="${(b.voidCount || 0) > 0 ? "text-rose-700 font-semibold" : ""}">${b.voidCount || 0} void</span></p>
         </div>`;
     })
     .join("");
@@ -227,6 +227,15 @@ async function loadOverview(populateBranches = false) {
   if (kpiExpEl) kpiExpEl.textContent = fmtMoney(incExp, cur);
   const kpiExpSubEl = document.getElementById("kpiExpensesSub");
   if (kpiExpSubEl) kpiExpSubEl.textContent = `Paid: ${fmtMoney(paidExp, cur)} • Unpaid: ${fmtMoney(unpaidExp, cur)}`;
+
+  const voidCount = Number(kpis.voidCount || 0);
+  const voidSalesCents = Number(kpis.voidedSalesCents || 0);
+  const kpiVoidEl = document.getElementById("kpiVoidedCount");
+  if (kpiVoidEl) kpiVoidEl.textContent = String(voidCount);
+  const kpiVoidSubEl = document.getElementById("kpiVoidedSub");
+  if (kpiVoidSubEl) {
+    kpiVoidSubEl.textContent = voidCount > 0 ? `${fmtMoney(voidSalesCents, cur)} voided` : "No voided receipts";
+  }
 
   document.getElementById("kpiStockCost").textContent = fmtMoney(kpis.stockCostValueCents, cur);
   const totalBatches = (data.stockValuations || []).reduce((acc, v) => acc + Number(v.activeBatchCount || 0), 0);
@@ -471,6 +480,19 @@ async function loadOverview(populateBranches = false) {
     : `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No synced expenses or outgoings in this period.</td></tr>`;
 
   const txns = data.transactions || [];
+  const salesTabSummaryEl = document.getElementById("salesTabSummary");
+  if (salesTabSummaryEl) {
+    const completedTxns = txns.filter((t) => String(t.status || "").toUpperCase() !== "VOIDED");
+    const voidedTxnsList = txns.filter((t) => String(t.status || "").toUpperCase() === "VOIDED");
+    const completedSum = completedTxns.reduce((acc, t) => acc + Number(t.totalCents || 0), 0);
+    const voidedSum = voidedTxnsList.reduce((acc, t) => acc + Number(t.totalCents || 0), 0);
+    const displayVoidCount = Math.max(voidCount, voidedTxnsList.length);
+    salesTabSummaryEl.innerHTML = `
+      <span class="font-semibold text-slate-700">Completed: <span class="text-emerald-700">${completedTxns.length} (${fmtMoney(completedSum, cur)})</span></span>
+      <span class="text-slate-300">|</span>
+      <span class="font-semibold text-slate-700">Voided: <span class="${displayVoidCount > 0 ? "text-rose-700" : "text-slate-500"}">${displayVoidCount} (${fmtMoney(voidedSum, cur)})</span></span>
+    `;
+  }
   document.getElementById("transactionsCards").innerHTML = txns.length
     ? txns
         .map((tx) => {

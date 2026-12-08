@@ -235,6 +235,11 @@ def _portal_overview_impl(request):
     shrinkage_loss = sum(_safe_int(s.shrinkage_loss_cents) for s in summaries_list)
     customer_returns = sum(_safe_int(s.customer_returns_cents) for s in summaries_list)
     net_profit = sum(_effective_net_profit_cents(s) for s in summaries_list)
+    total_tx_count = sum(_safe_int(s.transaction_count) for s in summaries_list)
+    summary_void_count = sum(_safe_int(s.void_count) for s in summaries_list)
+    voided_txns = [tx for tx in transactions_list if str(getattr(tx, "status", "") or "").upper() == "VOIDED"]
+    total_void_count = max(summary_void_count, len(voided_txns))
+    voided_sales_cents = sum(_safe_int(tx.total_cents) for tx in voided_txns)
     stock_cost = sum(_safe_int(v.stock_cost_value) for v in valuations_list)
     stock_retail = sum(_safe_int(v.stock_retail_value) for v in valuations_list)
 
@@ -246,6 +251,7 @@ def _portal_overview_impl(request):
             "shrinkageLossCents": 0,
             "netProfitCents": 0,
             "txCount": 0,
+            "voidCount": 0,
         }
     )
     category_buckets = defaultdict(
@@ -259,6 +265,7 @@ def _portal_overview_impl(request):
             "shrinkageLossCents": 0,
             "netProfitCents": 0,
             "txCount": 0,
+            "voidCount": 0,
         }
     )
 
@@ -272,6 +279,7 @@ def _portal_overview_impl(request):
         tb["shrinkageLossCents"] += _safe_int(s.shrinkage_loss_cents)
         tb["netProfitCents"] += s_net_profit
         tb["txCount"] += _safe_int(s.transaction_count)
+        tb["voidCount"] += _safe_int(s.void_count)
 
         bb = branch_buckets[s.branch.code]
         bb["branchName"] = s.branch.name
@@ -280,6 +288,7 @@ def _portal_overview_impl(request):
         bb["shrinkageLossCents"] += _safe_int(s.shrinkage_loss_cents)
         bb["netProfitCents"] += s_net_profit
         bb["txCount"] += _safe_int(s.transaction_count)
+        bb["voidCount"] += _safe_int(s.void_count)
 
         for entry in (s.category_breakdown or []):
             if not isinstance(entry, dict):
@@ -458,6 +467,9 @@ def _portal_overview_impl(request):
                 "totalExpensesCents": total_expenses_cents,
                 "totalExpensesPaidCents": total_expenses_paid_cents,
                 "totalExpensesUnpaidCents": total_expenses_unpaid_cents,
+                "completedTxCount": total_tx_count,
+                "voidCount": total_void_count,
+                "voidedSalesCents": voided_sales_cents,
             },
             "analytics": {
                 "days": days,
