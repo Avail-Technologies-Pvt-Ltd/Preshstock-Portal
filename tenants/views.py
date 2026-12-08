@@ -134,12 +134,15 @@ def register_pos_api(request):
     if len(password) < 4:
         return JsonResponse({"error": "password must be at least 4 characters"}, status=400)
 
+    is_pbkdf2_payload = password.startswith("pbkdf2_sha256$")
     existing_user = User.objects.filter(email__iexact=email).first() or User.objects.filter(username__iexact=email).first()
-    if existing_user and not existing_user.is_superuser and not existing_user.check_password(password):
-        return JsonResponse(
-            {"error": "An account with this email already exists on the Portal. Use your Portal password or a different email."},
-            status=409,
-        )
+    if existing_user and not existing_user.is_superuser:
+        matches_existing = (existing_user.password == password) if is_pbkdf2_payload else existing_user.check_password(password)
+        if not matches_existing:
+            return JsonResponse(
+                {"error": "An account with this email already exists on the Portal. Use your Portal password or a different email."},
+                status=409,
+            )
 
     raw_slug = str(payload.get("schemaName") or company_name)
     slug = _unique_schema_slug(raw_slug)
@@ -170,13 +173,23 @@ def register_pos_api(request):
 
         user = existing_user
         if not user:
-            user = User.objects.create_user(
-                username=email,
-                email=email,
-                password=password,
-                first_name=owner_first_name or owner_name,
-                last_name=owner_last_name,
-            )
+            if is_pbkdf2_payload:
+                user = User(
+                    username=email,
+                    email=email,
+                    password=password,
+                    first_name=owner_first_name or owner_name,
+                    last_name=owner_last_name,
+                )
+                user.save()
+            else:
+                user = User.objects.create_user(
+                    username=email,
+                    email=email,
+                    password=password,
+                    first_name=owner_first_name or owner_name,
+                    last_name=owner_last_name,
+                )
         TenantMembership.objects.get_or_create(user=user, company=company, defaults={"role": "OWNER"})
 
     raw_token = secrets.token_urlsafe(32)
@@ -202,7 +215,7 @@ def register_pos_api(request):
             username=username[:80],
             full_name=owner_name[:150],
             role="OWNER",
-            pin_hash=make_password(password),
+            pin_hash=password[:128] if is_pbkdf2_payload else make_password(password),
             is_active=True,
             is_tenant_creator=True,
             portal_sync_enabled=True,

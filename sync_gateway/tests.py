@@ -1003,3 +1003,110 @@ class FreshStockTenantTests(FastTenantTestCase):
             with schema_context("public"):
                 for leftover in Company.objects.filter(schema_name__in=["temp_delete_co", "temp_second_co"]):
                     leftover.delete(force_drop=True)
+
+    def test_sync_hardening_pbkdf2_registration_long_strings_and_last_net_sales(self):
+        import json
+        from datetime import timedelta
+        from django.contrib.auth.hashers import make_password
+        from django.core.management import call_command
+        from django.test import Client
+        from django.utils import timezone
+
+        with schema_context("public"):
+            call_command("create_public_tenant")
+            pub_tenant = Company.objects.filter(schema_name="public").first()
+            Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
+
+        raw_pw = "butchery99"
+        pbkdf2_pw = make_password(raw_pw)
+        pub_client = Client(HTTP_HOST="localhost")
+        reg_res = pub_client.post(
+            "/api/public/register-pos/",
+            data=json.dumps(
+                {
+                    "companyName": "Highveld Meats",
+                    "ownerName": "Tariro Moyo",
+                    "email": "tariro@highveldmeats.co.zw",
+                    "password": pbkdf2_pw,
+                    "branchName": "Main",
+                    "branchCode": "HV01",
+                    "currencyCode": "USD",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(reg_res.status_code, 201)
+        reg_json = reg_res.json()
+        dev_token = reg_json["deviceToken"]
+
+        # Pre-hashed password must not be double-hashed: web login with raw_pw must succeed
+        tenant_co = Company.objects.get(schema_name=reg_json["schemaName"])
+        t_client = TenantClient(tenant_co)
+        self.assertTrue(t_client.login(username="tariro@highveldmeats.co.zw", password=raw_pw))
+
+        # Long productName (>200 chars) & long baseUom (>16 chars) should truncate cleanly without 500
+        long_val_res = t_client.post(
+            "/api/v1/sync/stock-valuations",
+            data=json.dumps(
+                {
+                    "asOfTimestamp": int(timezone.now().timestamp() * 1000),
+                    "valuations": [
+                        {
+                            "productId": "P" * 80,
+                            "productName": "Prime Aged Ribeye Steak " * 12,
+                            "productDescription": "Full primal trimmed cut",
+                            "baseUom": "KILOGRAMS_SUPER_LONG_UNIT",
+                            "qtyOnHandMilli": 12500,
+                            "stockCostValueCents": 8000,
+                            "stockRetailValueCents": 14000,
+                            "activeBatchCount": 2,
+                        }
+                    ],
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=dev_token,
+        )
+        self.assertEqual(long_val_res.status_code, 200)
+
+        # Uploading a 0-sale summary for today must not hide yesterday's non-zero lastNetSalesCents
+        today = timezone.now().date()
+        yesterday = today - timedelta(days=1)
+        sum_res = t_client.post(
+            "/api/v1/sync/summaries",
+            data=json.dumps(
+                {
+                    "summaries": [
+                        {
+                            "businessDate": yesterday.isoformat(),
+                            "transactionCount": 4,
+                            "voidCount": 0,
+                            "grossSalesCents": 45000,
+                            "netSalesCents": 45000,
+                            "fifoCogsCents": 25000,
+                            "grossProfitCents": 20000,
+                            "netProfitCents": 20000,
+                        },
+                        {
+                            "businessDate": today.isoformat(),
+                            "transactionCount": 0,
+                            "voidCount": 0,
+                            "grossSalesCents": 0,
+                            "netSalesCents": 0,
+                            "fifoCogsCents": 0,
+                            "grossProfitCents": 0,
+                            "netProfitCents": 0,
+                        },
+                    ]
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_DEVICE_TOKEN=dev_token,
+        )
+        self.assertEqual(sum_res.status_code, 200)
+
+        ov_res = t_client.get("/api/portal/overview/?days=30")
+        self.assertEqual(ov_res.status_code, 200)
+        ov_kpis = ov_res.json()["kpis"]
+        self.assertEqual(ov_kpis["lastNetSalesCents"], 45000)
+        self.assertEqual(ov_kpis["lastSalesDate"], yesterday.isoformat())

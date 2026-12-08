@@ -131,9 +131,9 @@ class SyncSummariesView(APIView):
                 ShiftSummary.objects.update_or_create(
                     branch=terminal.branch,
                     terminal=terminal,
-                    shift_id=str(sh["shiftId"]),
+                    shift_id=str(sh["shiftId"])[:64],
                     defaults={
-                        "cashier_name": str(sh.get("cashierName", "")),
+                        "cashier_name": str(sh.get("cashierName", ""))[:150],
                         "opening_float_cents": int(sh.get("openingFloatCents", 0)),
                         "expected_cash_cents": int(sh.get("expectedCashCents", 0)),
                         "counted_cash_cents": int(sh.get("countedCashCents", 0)),
@@ -172,11 +172,11 @@ class SyncStockValuationsView(APIView):
             for v in valuations:
                 BranchStockValuation.objects.update_or_create(
                     branch=terminal.branch,
-                    product_id=str(v["productId"]),
+                    product_id=str(v["productId"])[:64],
                     defaults={
-                        "product_name": str(v.get("productName", "")),
+                        "product_name": str(v.get("productName", ""))[:200],
                         "product_description": str(v.get("productDescription", "")),
-                        "base_uom": str(v.get("baseUom", "KG")),
+                        "base_uom": str(v.get("baseUom", "KG"))[:16],
                         "qty_on_hand_milli": int(v.get("qtyOnHandMilli", 0)),
                         "stock_cost_value": int(v.get("stockCostValueCents", 0)),
                         "stock_retail_value": int(v.get("stockRetailValueCents", 0)),

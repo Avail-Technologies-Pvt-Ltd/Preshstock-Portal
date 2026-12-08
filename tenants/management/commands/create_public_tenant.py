@@ -58,16 +58,15 @@ class Command(BaseCommand):
             token="savannah-sv01-token",
             seed_sales=False,
         )
-        if not AppRelease.objects.filter(version_name="1.0.25").exists():
+        if not AppRelease.objects.filter(version_name="1.0.7").exists():
             AppRelease.objects.filter(is_latest=True).update(is_latest=False)
             AppRelease.objects.create(
-                version_name="1.0.25",
-                version_code=25,
+                version_name="1.0.7",
+                version_code=8,
                 whats_new=(
-                    "• Streamlined initial setup (Company, Owner names, Email, Phones, Branch & Address)\n"
-                    "• Operating Expenses module with searchable auto-categories, partial/full payments & recurring bills\n"
-                    "• Day-End Printout (ESC/POS thermal, PNG image & PDF export) + WhatsApp expiry & stock alerts\n"
-                    "• Categories-only catalog, zero-price lock in Stock, per-piece POS/Receiving units & SweetAlert UI"
+                    "• Fixed POS-to-Portal syncing: Sync Now uploads multi-day summaries, sales, expenses, stock & catalog directly\n"
+                    "• Added Room v11 sync diagnostics (last_sync_error + timestamp) & automatic immediate push after sales/invoices/expenses\n"
+                    "• Fixed offline setup auto-registration password pass-through and Pair Tablet branch stock continuity"
                 ),
                 is_latest=True,
             )

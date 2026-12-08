@@ -346,8 +346,12 @@ def _portal_overview_impl(request):
     categories = Category.objects.order_by("sort_order", "name")
     low_stock_map = {str(p.id): p.low_stock_base_qty for p in products}
     sell_price_map = {str(p.id): p.sell_price_cents for p in products}
-    last_net_sales = profit_trend[-1]["netSalesCents"] if profit_trend else 0
-    last_sales_date = profit_trend[-1]["date"] if profit_trend else ""
+    active_trend_day = next(
+        (b for b in reversed(profit_trend) if b["netSalesCents"] > 0 or b["txCount"] > 0),
+        profit_trend[-1] if profit_trend else None,
+    )
+    last_net_sales = active_trend_day["netSalesCents"] if active_trend_day else 0
+    last_sales_date = active_trend_day["date"] if active_trend_day else ""
 
     expense_trend_buckets = defaultdict(lambda: {"incurredCents": 0, "paidCents": 0})
     expense_cat_buckets = defaultdict(lambda: {"incurredCents": 0, "paidCents": 0})
