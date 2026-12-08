@@ -74,6 +74,7 @@ function renderTenants() {
           <button onclick="openSubscriptionModal('${esc(t.schemaName)}')" class="text-rose-700 hover:underline text-xs font-semibold">+ Token/Days</button>
           <a href="/workspaces/select/${encodeURIComponent(t.schemaName)}/" class="text-blue-600 hover:underline text-xs font-semibold">View</a>
           <button onclick="toggleTenant('${esc(t.schemaName)}')" class="text-slate-700 hover:underline text-xs font-semibold">${t.isActive ? "Disable" : "Enable"}</button>
+          <button onclick="deleteTenant('${esc(t.schemaName)}')" class="text-red-600 hover:underline text-xs font-bold">Delete</button>
         </td>
       </tr>`
         )
@@ -216,11 +217,14 @@ function renderUsers() {
                   (m) => `
                 <span class="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-800 mr-1 mb-1">
                   <b>${esc(m.schemaName)}</b>: ${esc(m.role)}${m.branchCode ? ` (${esc(m.branchCode)})` : ""}
-                  <button onclick="removeMembership(${u.id}, '${esc(m.schemaName)}')" class="ml-1 text-rose-600 font-bold" title="Remove access">&times;</button>
+                  <button onclick="removeMembership(${u.id}, '${esc(m.schemaName)}')" class="ml-1 rounded px-1 text-rose-600 hover:bg-rose-100 font-bold" title="Deassign ${esc(m.companyName || m.schemaName)}">&times;</button>
                 </span>`
                 )
                 .join("")
             : `<span class="text-xs text-slate-400">No tenant memberships</span>`;
+          const deassignBtn = u.memberships.length
+            ? `<button onclick="openDeassignModal(${u.id})" class="text-orange-700 hover:underline">Deassign Tenant</button>`
+            : "";
           return `
         <tr class="hover:bg-slate-50 align-top">
           <td class="px-4 py-3 font-mono text-xs font-semibold text-slate-900">${esc(u.email)}</td>
@@ -229,6 +233,7 @@ function renderUsers() {
           <td class="px-4 py-3">${memberships}</td>
           <td class="px-4 py-3 space-x-2 whitespace-nowrap text-xs font-semibold">
             <button onclick="openAssignModal(${u.id})" class="text-blue-600 hover:underline">Assign Tenant</button>
+            ${deassignBtn}
             <button onclick="openResetPwdModal(${u.id}, '${esc(u.email)}')" class="text-slate-700 hover:underline">Password</button>
             <button onclick="toggleUserActive(${u.id}, ${!u.isActive})" class="text-amber-700 hover:underline">${u.isActive ? "Disable" : "Enable"}</button>
             <button onclick="toggleUserSuperuser(${u.id}, ${!u.isSuperuser})" class="text-rose-700 hover:underline">${u.isSuperuser ? "Revoke Super" : "Make Super"}</button>
@@ -341,6 +346,55 @@ window.toggleTenant = async (schema) => {
   }
 };
 
+window.deleteTenant = async (schemaName) => {
+  const tenant = adminData.tenants.find((t) => t.schemaName === schemaName);
+  const displayName = tenant ? tenant.name : schemaName;
+  const domainText = tenant ? tenant.domain : "";
+  const { value: typed } = await Swal.fire({
+    icon: "warning",
+    title: `Delete Tenant: ${displayName}?`,
+    html: `
+      <div class="space-y-3 text-left text-sm">
+        <div class="rounded-lg bg-red-50 border border-red-200 p-3 text-xs text-red-800 space-y-1">
+          <p class="font-bold">This action is permanent and cannot be undone.</p>
+          <p>Deleting <b>${esc(displayName)}</b>${domainText ? ` (<code>${esc(domainText)}</code>)` : ""} will permanently drop its PostgreSQL schema (<code>${esc(schemaName)}</code>), domain, branches, terminals, sales/stock data, subscription keys, and user memberships.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Type <code>${esc(schemaName)}</code> to confirm deletion:</label>
+          <input id="confirmDeleteSchema" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" placeholder="${esc(schemaName)}" autocomplete="off" />
+        </div>
+      </div>`,
+    showCancelButton: true,
+    confirmButtonColor: "#dc2626",
+    confirmButtonText: "Permanently Delete Tenant",
+    preConfirm: () => {
+      const val = (document.getElementById("confirmDeleteSchema").value || "").trim();
+      if (val !== schemaName) {
+        Swal.showValidationMessage(`Please type "${schemaName}" exactly to confirm.`);
+        return false;
+      }
+      return val;
+    },
+  });
+  if (!typed) return;
+  try {
+    await adminFetch(`/api/public/admin/tenants/${encodeURIComponent(schemaName)}/delete/`, {
+      method: "POST",
+      body: "{}",
+    });
+    await Swal.fire({
+      icon: "success",
+      title: "Tenant Deleted",
+      text: `${displayName} (${schemaName}) and its schema have been permanently deleted.`,
+      timer: 2000,
+      showConfirmButton: false,
+    });
+    await loadAdminOverview();
+  } catch (err) {
+    Swal.fire({ icon: "error", title: "Delete Failed", text: err.message });
+  }
+};
+
 window.toggleBranch = async (schema, branchId) => {
   try {
     await adminFetch(`/api/public/admin/tenants/${encodeURIComponent(schema)}/branches/${encodeURIComponent(branchId)}/toggle/`, {
@@ -378,10 +432,82 @@ window.toggleUserSuperuser = async (userId, isSuperuser) => {
 };
 
 window.removeMembership = async (userId, schemaName) => {
+  const user = adminData.users.find((u) => u.id === userId);
+  const mem = user?.memberships?.find((m) => m.schemaName === schemaName);
+  const confirm = await Swal.fire({
+    icon: "question",
+    title: "Deassign Tenant?",
+    html: `<p class="text-sm text-slate-600">Remove <b>${esc(user?.email || `User #${userId}`)}</b> from tenant <b>${esc(mem?.companyName || schemaName)}</b> (<code>${esc(schemaName)}</code>)?</p>`,
+    showCancelButton: true,
+    confirmButtonColor: "#be123c",
+    confirmButtonText: "Deassign Tenant",
+  });
+  if (!confirm.isConfirmed) return;
   try {
-    await adminFetch(`/api/public/admin/users/${userId}/memberships/`, {
+    await adminFetch(`/api/public/admin/users/${userId}/memberships/${encodeURIComponent(schemaName)}/delete/`, {
       method: "POST",
-      body: JSON.stringify({ schemaName, action: "remove" }),
+      body: "{}",
+    });
+    await loadAdminOverview();
+  } catch (err) {
+    Swal.fire({ icon: "error", title: "Error", text: err.message });
+  }
+};
+
+window.openDeassignModal = async (userId) => {
+  const user = adminData.users.find((u) => u.id === userId);
+  const memberships = user?.memberships || [];
+  if (!memberships.length) {
+    Swal.fire({ icon: "info", title: "No Tenants Assigned", text: "This user currently has no tenant memberships." });
+    return;
+  }
+  const options = memberships
+    .map(
+      (m) =>
+        `<option value="${esc(m.schemaName)}">${esc(m.companyName || m.schemaName)} (${esc(m.schemaName)} — ${esc(m.role)}${m.branchCode ? ` / ${esc(m.branchCode)}` : ""})</option>`
+    )
+    .join("");
+  const allOption =
+    memberships.length > 1
+      ? `<option value="__ALL__">All Assigned Tenants (${memberships.length})</option>`
+      : "";
+
+  const { value: selectedSchema } = await Swal.fire({
+    title: `Deassign Tenant (${user.email})`,
+    html: `
+      <div class="space-y-3 text-left text-sm">
+        <p class="text-xs text-slate-600">Choose which tenant assignment to remove from <b>${esc(user.email)}</b>:</p>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Assigned Tenant</label>
+          <select id="deassignSchema" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+            ${options}
+            ${allOption}
+          </select>
+        </div>
+      </div>`,
+    showCancelButton: true,
+    confirmButtonColor: "#dc2626",
+    confirmButtonText: "Deassign",
+    preConfirm: () => document.getElementById("deassignSchema").value,
+  });
+  if (!selectedSchema) return;
+  try {
+    if (selectedSchema === "__ALL__") {
+      await adminFetch(`/api/public/admin/users/${userId}/memberships/`, {
+        method: "POST",
+        body: JSON.stringify({ action: "remove_all" }),
+      });
+    } else {
+      await adminFetch(`/api/public/admin/users/${userId}/memberships/${encodeURIComponent(selectedSchema)}/delete/`, {
+        method: "POST",
+        body: "{}",
+      });
+    }
+    await Swal.fire({
+      icon: "success",
+      title: "Tenant Deassigned",
+      timer: 1400,
+      showConfirmButton: false,
     });
     await loadAdminOverview();
   } catch (err) {

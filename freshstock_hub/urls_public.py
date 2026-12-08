@@ -24,6 +24,7 @@ urlpatterns = [
     path("api/public/companies/", tenant_views.create_company_api, name="create_company_api"),
     path("api/public/admin/overview/", tenant_views.admin_overview_api, name="admin_overview_api"),
     path("api/public/admin/tenants/<str:schema_name>/toggle/", tenant_views.admin_toggle_tenant_api, name="admin_toggle_tenant_api"),
+    path("api/public/admin/tenants/<str:schema_name>/delete/", tenant_views.admin_delete_tenant_api, name="admin_delete_tenant_api"),
     path("api/public/admin/tenants/<str:schema_name>/subscription-keys/", tenant_views.admin_issue_subscription_key_api, name="admin_issue_subscription_key_api"),
     path("api/public/admin/tenants/<str:schema_name>/staff-otp/", tenant_views.admin_issue_staff_otp_api, name="admin_issue_staff_otp_api"),
     path("api/public/admin/tenants/<str:schema_name>/branches/", tenant_views.admin_create_branch_api, name="admin_create_branch_api"),
@@ -33,4 +34,5 @@ urlpatterns = [
     path("api/public/admin/users/", tenant_views.admin_create_user_api, name="admin_create_user_api"),
     path("api/public/admin/users/<int:user_id>/update/", tenant_views.admin_update_user_api, name="admin_update_user_api"),
     path("api/public/admin/users/<int:user_id>/memberships/", tenant_views.admin_upsert_membership_api, name="admin_upsert_membership_api"),
+    path("api/public/admin/users/<int:user_id>/memberships/<str:schema_name>/delete/", tenant_views.admin_remove_membership_api, name="admin_remove_membership_api"),
 ]

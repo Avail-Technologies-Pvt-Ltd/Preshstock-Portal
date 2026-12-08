@@ -587,6 +587,22 @@ def admin_toggle_tenant_api(request, schema_name: str):
 
 
 @_superuser_api_required
+@require_http_methods(["POST", "DELETE"])
+def admin_delete_tenant_api(request, schema_name: str):
+    clean_schema = str(schema_name or "").strip()
+    if not clean_schema or clean_schema.lower() == "public":
+        return JsonResponse({"error": "Cannot delete the public tenant schema"}, status=400)
+    comp = Company.objects.exclude(schema_name="public").filter(schema_name=clean_schema).first()
+    if not comp:
+        return JsonResponse({"error": "Tenant not found"}, status=404)
+    comp_name = comp.name
+    comp_schema = comp.schema_name
+    with schema_context("public"):
+        comp.delete(force_drop=True)
+    return JsonResponse({"deleted": True, "schemaName": comp_schema, "name": comp_name})
+
+
+@_superuser_api_required
 @require_http_methods(["POST"])
 def admin_create_branch_api(request, schema_name: str):
     comp = Company.objects.exclude(schema_name="public").filter(schema_name=schema_name).first()
@@ -754,13 +770,18 @@ def admin_upsert_membership_api(request, user_id: int):
     payload = json.loads(request.body.decode("utf-8") or "{}")
     schema_name = str(payload.get("schemaName", "")).strip()
     action = str(payload.get("action", "upsert")).strip().lower()
+
+    if action == "remove_all":
+        deleted_count, _ = TenantMembership.objects.filter(user=target).exclude(company__schema_name="public").delete()
+        return JsonResponse({"removed": True, "userId": target.id, "schemaName": "__ALL__", "removedCount": deleted_count})
+
     comp = Company.objects.exclude(schema_name="public").filter(schema_name=schema_name).first()
     if not comp:
         return JsonResponse({"error": "Tenant not found"}, status=404)
 
     if action == "remove":
-        TenantMembership.objects.filter(user=target, company=comp).delete()
-        return JsonResponse({"removed": True})
+        deleted_count, _ = TenantMembership.objects.filter(user=target, company=comp).delete()
+        return JsonResponse({"removed": True, "userId": target.id, "schemaName": comp.schema_name, "removedCount": deleted_count})
 
     role = str(payload.get("role", "OWNER")).strip().upper()
     branch_code = str(payload.get("branchCode", "")).strip().upper()
@@ -782,6 +803,29 @@ def admin_upsert_membership_api(request, user_id: int):
             "schemaName": comp.schema_name,
             "role": membership.role,
             "branchCode": membership.branch_code,
+        }
+    )
+
+
+@_superuser_api_required
+@require_http_methods(["POST", "DELETE"])
+def admin_remove_membership_api(request, user_id: int, schema_name: str):
+    target = User.objects.filter(id=user_id).first()
+    if not target:
+        return JsonResponse({"error": "User not found"}, status=404)
+    clean_schema = str(schema_name or "").strip()
+    if not clean_schema or clean_schema.lower() == "public":
+        return JsonResponse({"error": "Invalid tenant schema"}, status=400)
+    comp = Company.objects.exclude(schema_name="public").filter(schema_name=clean_schema).first()
+    if not comp:
+        return JsonResponse({"error": "Tenant not found"}, status=404)
+    deleted_count, _ = TenantMembership.objects.filter(user=target, company=comp).delete()
+    return JsonResponse(
+        {
+            "removed": True,
+            "userId": target.id,
+            "schemaName": comp.schema_name,
+            "removedCount": deleted_count,
         }
     )
 

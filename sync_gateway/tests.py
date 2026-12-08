@@ -913,3 +913,93 @@ class FreshStockTenantTests(FastTenantTestCase):
             pub_client = Client(HTTP_HOST="localhost")
             self.assertTrue(pub_client.login(username=email_addr, password="recusantm181103F."))
             self.assertEqual(pub_client.get("/platform-admin/").status_code, 200)
+
+    def test_platform_admin_delete_tenant_and_deassign_memberships(self):
+        import json
+        from django.core.management import call_command
+        from django.db import connection
+        from django.test import Client
+
+        with schema_context("public"):
+            call_command("create_public_tenant")
+            pub_tenant = Company.objects.filter(schema_name="public").first()
+            Domain.objects.get_or_create(domain="localhost", tenant=pub_tenant, defaults={"is_primary": True})
+
+            temp_tenant = Company.objects.create(schema_name="temp_delete_co", name="Temp Delete Co", currency_code="USD")
+            Domain.objects.create(domain="temp-delete.localhost", tenant=temp_tenant, is_primary=True)
+
+            second_tenant = Company.objects.create(schema_name="temp_second_co", name="Temp Second Co", currency_code="USD")
+            Domain.objects.create(domain="temp-second.localhost", tenant=second_tenant, is_primary=True)
+
+            member_user = User.objects.create_user(username="deassign@example.com", email="deassign@example.com", password="pw")
+            TenantMembership.objects.create(user=member_user, company=temp_tenant, role="OWNER", is_active=True)
+            TenantMembership.objects.create(user=member_user, company=second_tenant, role="MANAGER", branch_code="BR01", is_active=True)
+
+        try:
+            # Non-superuser must be blocked (403)
+            regular_client = Client(HTTP_HOST="localhost")
+            self.assertTrue(regular_client.login(username="deassign@example.com", password="pw"))
+            self.assertEqual(
+                regular_client.post("/api/public/admin/tenants/temp_delete_co/delete/", "{}", content_type="application/json").status_code,
+                403,
+            )
+            self.assertEqual(
+                regular_client.post(
+                    f"/api/public/admin/users/{member_user.id}/memberships/temp_delete_co/delete/",
+                    "{}",
+                    content_type="application/json",
+                ).status_code,
+                403,
+            )
+
+            # Superuser operations
+            admin_client = Client(HTTP_HOST="localhost")
+            self.assertTrue(admin_client.login(username="info@avail.co.zw", password="recusantm181103F."))
+
+            # Cannot delete public schema
+            res_public = admin_client.post("/api/public/admin/tenants/public/delete/", "{}", content_type="application/json")
+            self.assertEqual(res_public.status_code, 400)
+
+            # Deassign single tenant via dedicated endpoint
+            res_deassign = admin_client.post(
+                f"/api/public/admin/users/{member_user.id}/memberships/temp_delete_co/delete/",
+                "{}",
+                content_type="application/json",
+            )
+            self.assertEqual(res_deassign.status_code, 200)
+            self.assertTrue(res_deassign.json()["removed"])
+            with schema_context("public"):
+                self.assertFalse(TenantMembership.objects.filter(user=member_user, company__schema_name="temp_delete_co").exists())
+                self.assertTrue(TenantMembership.objects.filter(user=member_user, company__schema_name="temp_second_co").exists())
+
+            # Deassign all remaining tenants via remove_all action
+            res_deassign_all = admin_client.post(
+                f"/api/public/admin/users/{member_user.id}/memberships/",
+                json.dumps({"action": "remove_all"}),
+                content_type="application/json",
+            )
+            self.assertEqual(res_deassign_all.status_code, 200)
+            self.assertTrue(res_deassign_all.json()["removed"])
+            with schema_context("public"):
+                self.assertEqual(TenantMembership.objects.filter(user=member_user).count(), 0)
+
+            # Permanently delete temp_delete_co tenant & verify schema is dropped
+            res_delete = admin_client.post(
+                "/api/public/admin/tenants/temp_delete_co/delete/",
+                "{}",
+                content_type="application/json",
+            )
+            self.assertEqual(res_delete.status_code, 200)
+            self.assertTrue(res_delete.json()["deleted"])
+            self.assertEqual(res_delete.json()["schemaName"], "temp_delete_co")
+
+            with schema_context("public"):
+                self.assertFalse(Company.objects.filter(schema_name="temp_delete_co").exists())
+                self.assertFalse(Domain.objects.filter(domain="temp-delete.localhost").exists())
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT schema_name FROM information_schema.schemata WHERE schema_name = %s", ["temp_delete_co"])
+                    self.assertIsNone(cursor.fetchone())
+        finally:
+            with schema_context("public"):
+                for leftover in Company.objects.filter(schema_name__in=["temp_delete_co", "temp_second_co"]):
+                    leftover.delete(force_drop=True)
